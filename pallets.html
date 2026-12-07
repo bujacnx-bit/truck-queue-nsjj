@@ -1110,12 +1110,19 @@
       }
     }
 
-    // Real-time SSE
+    // Real-time SSE (debounced to prevent duplicate rapid reloads)
+    let sseReloadTimer = null;
+    function scheduleSummaryReload() {
+      if (sseReloadTimer) clearTimeout(sseReloadTimer);
+      sseReloadTimer = setTimeout(() => {
+        if (!isSubmittingTx) loadSummary();
+      }, 200);
+    }
+
     function initSSE() {
       if (sseSource) sseSource.close();
       sseSource = new EventSource('/api/events');
-      sseSource.addEventListener('PALLET_UPDATE', () => loadSummary());
-      sseSource.addEventListener('UPDATE', () => loadSummary());
+      sseSource.addEventListener('PALLET_UPDATE', scheduleSummaryReload);
     }
 
     loadSummary();

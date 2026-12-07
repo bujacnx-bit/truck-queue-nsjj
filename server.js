@@ -203,33 +203,46 @@ async function initDatabase() {
   }
 }
 
-// --- Settings & Google Sheets Auto-Sync ---
-async function getSetting(key, defaultValue = '') {
-  const row = await db.get('SELECT value FROM app_settings WHERE key = ?', [key]);
-  return row && row.value !== null ? row.value : defaultValue;
+// --- Fast In-Memory Cache (invalidated on every write or date rollover) ---
+let cachedSheetsConfig = null;
+let cachedSystemState = null;
+let cachedPalletSummary = null;
+let cachedDateStr = '';
+
+function invalidateStateCaches() {
+  cachedSystemState = null;
+  cachedPalletSummary = null;
+  cachedDateStr = '';
 }
 
+// --- Settings & Google Sheets Auto-Sync ---
 async function setSetting(key, value) {
   await db.run(
     `INSERT INTO app_settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     [key, value == null ? '' : String(value)]
   );
+  cachedSheetsConfig = null;
+  cachedPalletSummary = null;
 }
 
 async function getSheetsConfig() {
-  const dbUrl = await getSetting('google_sheet_webhook_url', '');
+  if (cachedSheetsConfig) return cachedSheetsConfig;
+  const rows = await db.all('SELECT key, value FROM app_settings');
+  const map = {};
+  for (const r of rows) {
+    map[r.key] = r.value || '';
+  }
+  const dbUrl = map.google_sheet_webhook_url || '';
   const webhookUrl = (dbUrl || process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim();
-  const autoSyncVal = await getSetting('auto_sync_sheets', '1');
-  const lastSyncAt = await getSetting('last_sync_at', '');
-  const lastSyncStatus = await getSetting('last_sync_status', '');
-  return {
+  cachedSheetsConfig = {
     webhookUrl,
     fromEnv: !dbUrl && Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
-    autoSync: autoSyncVal !== '0',
-    lastSyncAt,
-    lastSyncStatus
+    autoSync: map.auto_sync_sheets !== '0',
+    lastSyncAt: map.last_sync_at || '',
+    lastSyncStatus: map.last_sync_status || ''
   };
+  return cachedSheetsConfig;
 }
 
 async function pushToGoogleSheets(payload) {
@@ -288,18 +301,25 @@ async function rememberPlateCustomer(plateNumber, customerName) {
   const plateNorm = normalizePlate(cleanPlate);
   if (!cleanCustomer) return;
 
-  await ensureCustomer(cleanCustomer);
+  const now = getNowString();
+  const stmts = [
+    {
+      sql: 'INSERT OR IGNORE INTO customers (name, phone, note, created_at) VALUES (?, NULL, NULL, ?)',
+      params: [cleanCustomer, now]
+    }
+  ];
   if (plateNorm) {
-    await db.run(
-      `INSERT INTO plate_customer_map (plate_norm, plate_display, customer_name, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(plate_norm) DO UPDATE SET
-         plate_display = excluded.plate_display,
-         customer_name = excluded.customer_name,
-         updated_at = excluded.updated_at`,
-      [plateNorm, cleanPlate, cleanCustomer, getNowString()]
-    );
+    stmts.push({
+      sql: `INSERT INTO plate_customer_map (plate_norm, plate_display, customer_name, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(plate_norm) DO UPDATE SET
+              plate_display = excluded.plate_display,
+              customer_name = excluded.customer_name,
+              updated_at = excluded.updated_at`,
+      params: [plateNorm, cleanPlate, cleanCustomer, now]
+    });
   }
+  await db.batch(stmts);
 }
 
 async function getCustomerBalance(customerName) {
@@ -357,14 +377,33 @@ async function recordPalletTransaction({
     txTimestamp = normalized.length === 16 ? `${normalized}:00` : normalized;
   }
 
-  await rememberPlateCustomer(cleanPlate, cleanCustomer);
+  const plateNorm = normalizePlate(cleanPlate);
+  const nowStr = nowParts.dateTime;
 
-  const info = await db.run(
-    `INSERT INTO pallet_transactions (
-      customer_name, plate_number, queue_number, queue_id,
-      tx_type, qty, abs_qty, recorded_by, note, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
+  // Single batched HTTP round-trip: upsert customer + plate map + insert transaction
+  const batchStmts = [
+    {
+      sql: 'INSERT OR IGNORE INTO customers (name, phone, note, created_at) VALUES (?, NULL, NULL, ?)',
+      params: [cleanCustomer, nowStr]
+    }
+  ];
+  if (plateNorm) {
+    batchStmts.push({
+      sql: `INSERT INTO plate_customer_map (plate_norm, plate_display, customer_name, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(plate_norm) DO UPDATE SET
+              plate_display = excluded.plate_display,
+              customer_name = excluded.customer_name,
+              updated_at = excluded.updated_at`,
+      params: [plateNorm, cleanPlate, cleanCustomer, nowStr]
+    });
+  }
+  batchStmts.push({
+    sql: `INSERT INTO pallet_transactions (
+            customer_name, plate_number, queue_number, queue_id,
+            tx_type, qty, abs_qty, recorded_by, note, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    params: [
       cleanCustomer,
       cleanPlate || null,
       (queue_number || '').trim() || null,
@@ -376,81 +415,113 @@ async function recordPalletTransaction({
       cleanNote || null,
       txTimestamp
     ]
-  );
+  });
 
-  const newBalance = await getCustomerBalance(cleanCustomer);
-  const totalRow = await db.get('SELECT COALESCE(SUM(qty), 0) as total FROM pallet_transactions');
-  const totalOutstanding = totalRow ? Number(totalRow.total || 0) : 0;
+  const batchRes = await db.batch(batchStmts);
+  const insertedId = batchRes[batchRes.length - 1]?.lastInsertRowid || null;
+  invalidateStateCaches();
 
-  // Fire non-blocking auto-sync to Google Sheets if configured
+  // Fire non-blocking auto-sync to Google Sheets ONLY if configured (zero wait for user!)
   const sheetsCfg = await getSheetsConfig();
   if (sheetsCfg.webhookUrl && sheetsCfg.autoSync) {
-    pushToGoogleSheets({
-      event: 'TRANSACTION',
-      transaction: {
-        id: info.lastInsertRowid,
-        created_at: txTimestamp,
-        customer_name: cleanCustomer,
-        plate_number: cleanPlate || '-',
-        queue_number: (queue_number || '').trim() || '-',
-        tx_type,
-        tx_type_label: TX_TYPE_LABELS[tx_type] || tx_type,
-        qty: signedQty,
-        abs_qty: Math.abs(signedQty),
-        customer_balance: newBalance,
-        total_outstanding: totalOutstanding,
-        recorded_by: cleanBy || '-',
-        note: cleanNote || '-'
-      }
-    }).catch(() => {});
+    (async () => {
+      try {
+        const [balRows, totalRows] = await db.queryMany([
+          { sql: 'SELECT COALESCE(SUM(qty), 0) as balance FROM pallet_transactions WHERE customer_name = ?', params: [cleanCustomer] },
+          { sql: 'SELECT COALESCE(SUM(qty), 0) as total FROM pallet_transactions' }
+        ]);
+        const newBalance = Number(balRows[0]?.balance || 0);
+        const totalOutstanding = Number(totalRows[0]?.total || 0);
+        await pushToGoogleSheets({
+          event: 'TRANSACTION',
+          transaction: {
+            id: insertedId,
+            created_at: txTimestamp,
+            customer_name: cleanCustomer,
+            plate_number: cleanPlate || '-',
+            queue_number: (queue_number || '').trim() || '-',
+            tx_type,
+            tx_type_label: TX_TYPE_LABELS[tx_type] || tx_type,
+            qty: signedQty,
+            abs_qty: Math.abs(signedQty),
+            customer_balance: newBalance,
+            total_outstanding: totalOutstanding,
+            recorded_by: cleanBy || '-',
+            note: cleanNote || '-'
+          }
+        });
+      } catch (e) {}
+    })();
   }
 
   return {
-    id: info.lastInsertRowid,
+    id: insertedId,
     customer_name: cleanCustomer,
     tx_type,
     qty: signedQty,
-    customer_balance: newBalance,
     created_at: txTimestamp
   };
 }
 
-async function getPalletSummaryData() {
+async function getPalletSummaryData(forceRefresh = false) {
   const today = getTodayString();
+  if (!forceRefresh && cachedPalletSummary && cachedDateStr === today) {
+    return cachedPalletSummary;
+  }
 
-  const [customerRows, txAggRows, plateMapRows, txPlateRows, todayRows, recentTransactions, sheetsConfig] = await Promise.all([
-    db.all('SELECT * FROM customers ORDER BY name ASC'),
-    db.all(`
-      SELECT
-        customer_name,
-        COALESCE(SUM(qty), 0) as balance,
-        COALESCE(SUM(CASE WHEN tx_type = 'OUT' THEN abs_qty ELSE 0 END), 0) as total_out,
-        COALESCE(SUM(CASE WHEN tx_type = 'RETURN' THEN abs_qty ELSE 0 END), 0) as total_return,
-        COALESCE(SUM(CASE WHEN tx_type = 'ADJUST' THEN qty ELSE 0 END), 0) as total_adjust,
-        MAX(CASE WHEN tx_type = 'OUT' THEN created_at ELSE NULL END) as last_out_at,
-        MAX(CASE WHEN tx_type = 'RETURN' THEN created_at ELSE NULL END) as last_return_at,
-        MAX(created_at) as last_activity_at,
-        COUNT(*) as tx_count
-      FROM pallet_transactions
-      GROUP BY customer_name
-    `),
-    db.all('SELECT plate_display, customer_name FROM plate_customer_map ORDER BY updated_at DESC'),
-    db.all(`
-      SELECT customer_name, plate_number, MAX(created_at) as last_used
-      FROM pallet_transactions
-      WHERE plate_number IS NOT NULL AND plate_number != ''
-      GROUP BY customer_name, plate_number
-      ORDER BY last_used DESC
-    `),
-    db.all(`
-      SELECT tx_type, COALESCE(SUM(abs_qty), 0) as total_qty
-      FROM pallet_transactions
-      WHERE substr(created_at, 1, 10) = ?
-      GROUP BY tx_type
-    `, [today]),
-    db.all('SELECT * FROM pallet_transactions ORDER BY created_at DESC, id DESC LIMIT 120'),
-    getSheetsConfig()
+  // Execute ALL summary queries in ONE single HTTP round-trip!
+  const [customerRows, txAggRows, plateMapRows, txPlateRows, todayRows, recentTransactions, settingRows] = await db.queryMany([
+    { sql: 'SELECT * FROM customers ORDER BY name ASC' },
+    {
+      sql: `
+        SELECT
+          customer_name,
+          COALESCE(SUM(qty), 0) as balance,
+          COALESCE(SUM(CASE WHEN tx_type = 'OUT' THEN abs_qty ELSE 0 END), 0) as total_out,
+          COALESCE(SUM(CASE WHEN tx_type = 'RETURN' THEN abs_qty ELSE 0 END), 0) as total_return,
+          COALESCE(SUM(CASE WHEN tx_type = 'ADJUST' THEN qty ELSE 0 END), 0) as total_adjust,
+          MAX(CASE WHEN tx_type = 'OUT' THEN created_at ELSE NULL END) as last_out_at,
+          MAX(CASE WHEN tx_type = 'RETURN' THEN created_at ELSE NULL END) as last_return_at,
+          MAX(created_at) as last_activity_at,
+          COUNT(*) as tx_count
+        FROM pallet_transactions
+        GROUP BY customer_name
+      `
+    },
+    { sql: 'SELECT plate_display, customer_name FROM plate_customer_map ORDER BY updated_at DESC' },
+    {
+      sql: `
+        SELECT customer_name, plate_number, MAX(created_at) as last_used
+        FROM pallet_transactions
+        WHERE plate_number IS NOT NULL AND plate_number != ''
+        GROUP BY customer_name, plate_number
+        ORDER BY last_used DESC
+      `
+    },
+    {
+      sql: `
+        SELECT tx_type, COALESCE(SUM(abs_qty), 0) as total_qty
+        FROM pallet_transactions
+        WHERE substr(created_at, 1, 10) = ?
+        GROUP BY tx_type
+      `,
+      params: [today]
+    },
+    { sql: 'SELECT * FROM pallet_transactions ORDER BY created_at DESC, id DESC LIMIT 120' },
+    { sql: 'SELECT key, value FROM app_settings' }
   ]);
+
+  const settingMap = {};
+  for (const sr of settingRows) settingMap[sr.key] = sr.value || '';
+  const dbUrl = settingMap.google_sheet_webhook_url || '';
+  const sheetsConfig = {
+    webhookUrl: (dbUrl || process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim(),
+    fromEnv: !dbUrl && Boolean(process.env.GOOGLE_SHEET_WEBHOOK_URL),
+    autoSync: settingMap.auto_sync_sheets !== '0',
+    lastSyncAt: settingMap.last_sync_at || '',
+    lastSyncStatus: settingMap.last_sync_status || ''
+  };
+  cachedSheetsConfig = sheetsConfig;
 
   const platesByCustomer = {};
   const addPlateForCustomer = (cust, plate) => {
@@ -535,7 +606,8 @@ async function getPalletSummaryData() {
     if (tr.tx_type === 'RETURN') returnedToday = Number(tr.total_qty || 0);
   }
 
-  return {
+  cachedDateStr = today;
+  cachedPalletSummary = {
     kpi: {
       totalOutstanding,
       issuedToday,
@@ -554,6 +626,7 @@ async function getPalletSummaryData() {
       lastSyncStatus: sheetsConfig.lastSyncStatus
     }
   };
+  return cachedPalletSummary;
 }
 
 // --- Queue Number Counter ---
@@ -594,9 +667,29 @@ function broadcastEvent(eventType, payload) {
   }
 }
 
-async function getCurrentSystemState() {
-  const today = getTodayString();
+async function broadcastFreshState(includePalletEvent = false) {
+  invalidateStateCaches();
+  const state = await getCurrentSystemState(true);
+  broadcastEvent('UPDATE', state);
+  if (includePalletEvent) {
+    broadcastEvent('PALLET_UPDATE', { updated: true });
+  }
+  return state;
+}
 
+async function getCurrentSystemState(forceRefresh = false) {
+  const today = getTodayString();
+  if (!forceRefresh && cachedSystemState && cachedDateStr === today) {
+    return {
+      ...cachedSystemState,
+      stats: {
+        ...cachedSystemState.stats,
+        serverTime: getBangkokDateParts().time
+      }
+    };
+  }
+
+  // Execute ALL 10 state queries in ONE single HTTP round-trip!
   const [
     baysRaw,
     waitingZ1Raw,
@@ -606,28 +699,31 @@ async function getCurrentSystemState() {
     customerRows,
     balanceRows,
     plateMapRows,
-    completedTodayRow,
+    completedTodayRows,
     palletTodayRows
-  ] = await Promise.all([
-    db.all(`
-      SELECT b.*,
-             q.queue_number, q.plate_number, q.vehicle_type, q.vehicle_type_label,
-             q.driver_phone, q.order_no, q.customer_name, q.called_at,
-             q.started_loading_at, q.forklift_driver, q.pallets_returned, q.pallets_issued
-      FROM bays b
-      LEFT JOIN queues q ON b.current_queue_id = q.id
-      ORDER BY b.id ASC
-    `),
-    db.all(`SELECT * FROM queues WHERE zone_target = 1 AND status = 'WAITING' ORDER BY id ASC`),
-    db.all(`SELECT * FROM queues WHERE zone_target = 2 AND status = 'WAITING' ORDER BY id ASC`),
-    db.all(`SELECT * FROM queues WHERE status IN ('CALLED', 'LOADING') ORDER BY id ASC`),
-    db.all('SELECT name FROM forklift_drivers ORDER BY name ASC'),
-    db.all('SELECT name FROM customers ORDER BY name ASC'),
-    db.all('SELECT customer_name, COALESCE(SUM(qty), 0) as balance FROM pallet_transactions GROUP BY customer_name'),
-    db.all('SELECT plate_norm, customer_name FROM plate_customer_map'),
-    db.get(`SELECT COUNT(*) as count FROM queues WHERE status = 'COMPLETED' AND substr(created_at, 1, 10) = ?`, [today]),
-    db.all(`SELECT tx_type, COALESCE(SUM(abs_qty), 0) as total_qty FROM pallet_transactions WHERE substr(created_at, 1, 10) = ? GROUP BY tx_type`, [today])
+  ] = await db.queryMany([
+    {
+      sql: `
+        SELECT b.*,
+               q.queue_number, q.plate_number, q.vehicle_type, q.vehicle_type_label,
+               q.driver_phone, q.order_no, q.customer_name, q.called_at,
+               q.started_loading_at, q.forklift_driver, q.pallets_returned, q.pallets_issued
+        FROM bays b
+        LEFT JOIN queues q ON b.current_queue_id = q.id
+        ORDER BY b.id ASC
+      `
+    },
+    { sql: `SELECT * FROM queues WHERE zone_target = 1 AND status = 'WAITING' ORDER BY id ASC` },
+    { sql: `SELECT * FROM queues WHERE zone_target = 2 AND status = 'WAITING' ORDER BY id ASC` },
+    { sql: `SELECT * FROM queues WHERE status IN ('CALLED', 'LOADING') ORDER BY id ASC` },
+    { sql: 'SELECT name FROM forklift_drivers ORDER BY name ASC' },
+    { sql: 'SELECT name FROM customers ORDER BY name ASC' },
+    { sql: 'SELECT customer_name, COALESCE(SUM(qty), 0) as balance FROM pallet_transactions GROUP BY customer_name' },
+    { sql: 'SELECT plate_norm, customer_name FROM plate_customer_map' },
+    { sql: `SELECT COUNT(*) as count FROM queues WHERE status = 'COMPLETED' AND substr(created_at, 1, 10) = ?`, params: [today] },
+    { sql: `SELECT tx_type, COALESCE(SUM(abs_qty), 0) as total_qty FROM pallet_transactions WHERE substr(created_at, 1, 10) = ? GROUP BY tx_type`, params: [today] }
   ]);
+  const completedTodayRow = completedTodayRows[0];
 
   const customerBalances = {};
   let totalOutstanding = 0;
@@ -664,7 +760,8 @@ async function getCurrentSystemState() {
     if (r.tx_type === 'RETURN') returnedToday = Number(r.total_qty || 0);
   }
 
-  return {
+  cachedDateStr = today;
+  cachedSystemState = {
     bays,
     waitingZone1,
     waitingZone2,
@@ -683,6 +780,7 @@ async function getCurrentSystemState() {
       serverTime: getBangkokDateParts().time
     }
   };
+  return cachedSystemState;
 }
 
 // --- JSON Body Reader ---
@@ -1072,7 +1170,7 @@ async function handleApi(req, res, parsedUrl) {
       );
 
       const newQueue = await db.get('SELECT * FROM queues WHERE id = ?', [info.lastInsertRowid]);
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(201, newQueue);
     }
 
@@ -1118,8 +1216,7 @@ async function handleApi(req, res, parsedUrl) {
         ? `ขอเชิญคิว ${targetQueue.queue_number} ทะเบียน ${targetQueue.plate_number} เข้าจุดที่หนึ่ง ${bay.name} ค่ะ`
         : `ขอเชิญคิว ${targetQueue.queue_number} ทะเบียน ${targetQueue.plate_number} เข้าจุดที่สอง ช่องเทรลเลอร์ ค่ะ`;
 
-      const state = await getCurrentSystemState();
-      broadcastEvent('UPDATE', state);
+      await broadcastFreshState(false);
       broadcastEvent('VOICE_ANNOUNCEMENT', {
         voiceText,
         queueNumber: targetQueue.queue_number,
@@ -1153,7 +1250,7 @@ async function handleApi(req, res, parsedUrl) {
         await db.run('INSERT OR IGNORE INTO forklift_drivers (name) VALUES (?)', [driverName]);
       }
 
-      if (resolvedCustomer) {
+      if (resolvedCustomer && returnedQty === 0) {
         await rememberPlateCustomer(queue?.plate_number || '', resolvedCustomer);
       }
 
@@ -1189,8 +1286,7 @@ async function handleApi(req, res, parsedUrl) {
         });
       }
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
       return jsonResponse(200, { success: true });
     }
 
@@ -1219,7 +1315,7 @@ async function handleApi(req, res, parsedUrl) {
         await db.run('UPDATE queues SET customer_name = ? WHERE id = ?', [cleanCustomer || null, bay.current_queue_id]);
       }
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(200, { success: true });
     }
 
@@ -1266,7 +1362,7 @@ async function handleApi(req, res, parsedUrl) {
       }
 
       if (queue) {
-        if (resolvedCustomer) {
+        if (resolvedCustomer && issuedQty === 0 && lateReturnQty === 0) {
           await rememberPlateCustomer(queue.plate_number || '', resolvedCustomer);
         }
 
@@ -1312,8 +1408,7 @@ async function handleApi(req, res, parsedUrl) {
         );
       }
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
       return jsonResponse(200, { success: true });
     }
 
@@ -1331,7 +1426,7 @@ async function handleApi(req, res, parsedUrl) {
         { sql: `UPDATE bays SET status = 'IDLE', current_queue_id = NULL, updated_at = ? WHERE id = ?`, params: [now, bay_id] }
       ]);
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(200, { success: true });
     }
 
@@ -1347,7 +1442,7 @@ async function handleApi(req, res, parsedUrl) {
         await rememberPlateCustomer(queue.plate_number || '', cleanCustomer);
       }
       await db.run('UPDATE queues SET customer_name = ? WHERE id = ?', [cleanCustomer || null, queue_id]);
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(200, { success: true });
     }
 
@@ -1369,7 +1464,7 @@ async function handleApi(req, res, parsedUrl) {
         );
       }
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(200, { success: true });
     }
 
@@ -1410,7 +1505,7 @@ async function handleApi(req, res, parsedUrl) {
         { sql: 'DELETE FROM queues' },
         { sql: 'DELETE FROM daily_counter' }
       ]);
-      broadcastEvent('UPDATE', await getCurrentSystemState());
+      await broadcastFreshState(false);
       return jsonResponse(200, {
         success: true,
         message: 'ล้างข้อมูลคิวเริ่มวันใหม่เรียบร้อย (ยอดค้างพาเลทและรายชื่อสายส่งยังคงอยู่ครบถ้วน)'
@@ -1453,8 +1548,7 @@ async function handleApi(req, res, parsedUrl) {
         tx_date: data.tx_date || ''
       });
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
       return jsonResponse(201, { success: true, transaction: result });
     }
 
@@ -1466,8 +1560,7 @@ async function handleApi(req, res, parsedUrl) {
       if (!existing) return jsonResponse(404, { error: 'ไม่พบรายการที่ต้องการลบ' });
 
       await db.run('DELETE FROM pallet_transactions WHERE id = ?', [id]);
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
       return jsonResponse(200, { success: true });
     }
 
@@ -1481,8 +1574,7 @@ async function handleApi(req, res, parsedUrl) {
         await rememberPlateCustomer(data.plate_number, name);
       }
 
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
       return jsonResponse(200, { success: true });
     }
 
@@ -1571,8 +1663,7 @@ async function handleApi(req, res, parsedUrl) {
       }
 
       await db.batch(statements);
-      broadcastEvent('UPDATE', await getCurrentSystemState());
-      broadcastEvent('PALLET_UPDATE', { updated: true });
+      await broadcastFreshState(true);
 
       return jsonResponse(200, {
         success: true,

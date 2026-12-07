@@ -135,6 +135,13 @@ class TursoDatabase {
     }
     return results;
   }
+
+  // Execute multiple SELECT/WRITE statements in ONE single HTTP round-trip
+  async queryMany(statements) {
+    if (!statements || statements.length === 0) return [];
+    const results = await this._pipeline(statements);
+    return results.map(r => r.rows);
+  }
 }
 
 class LocalSqliteDatabase {
@@ -172,6 +179,10 @@ class LocalSqliteDatabase {
       });
     }
     return results;
+  }
+
+  async queryMany(statements) {
+    return statements.map(s => this.db.prepare(s.sql).all(...(s.params || [])));
   }
 }
 
