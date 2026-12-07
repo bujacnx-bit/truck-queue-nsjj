@@ -36,18 +36,18 @@
       width: 100%;
       border-collapse: collapse;
       text-align: left;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
     }
     th {
       background: #f8fafc;
-      padding: 14px 16px;
+      padding: 13px 14px;
       font-weight: 700;
       color: #334155;
       border-bottom: 2px solid #e2e8f0;
       white-space: nowrap;
     }
     td {
-      padding: 14px 16px;
+      padding: 13px 14px;
       border-bottom: 1px solid #f1f5f9;
       color: #1e293b;
       white-space: nowrap;
@@ -59,10 +59,10 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 4px 12px;
+      padding: 4px 10px;
       border-radius: 9999px;
       font-weight: 700;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
     }
     .dur-green { background: #dcfce7; color: #15803d; }
     .dur-yellow { background: #fef3c7; color: #b45309; }
@@ -73,7 +73,7 @@
       body { background: #fff !important; }
       .container { max-width: 100% !important; padding: 0 !important; }
       .table-container { border: none !important; box-shadow: none !important; }
-      th, td { padding: 8px 10px !important; font-size: 0.85rem !important; }
+      th, td { padding: 7px 8px !important; font-size: 0.8rem !important; }
     }
   </style>
 </head>
@@ -85,22 +85,23 @@
       <span class="brand-icon">📊</span>
       <div>
         <div>รายงานประวัติการขึ้นสินค้า</div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">บันทึกเวลาเริ่ม-เสร็จสิ้น และสรุปเวลาที่ใช้ขึ้นของ</div>
+        <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">บันทึกเวลาเริ่ม-เสร็จสิ้น สรุปเวลาขึ้นของ และยอดพาเลทไม้เช่า</div>
       </div>
     </div>
-    
+
     <div class="nav-links">
       <a href="/staff" class="nav-btn">🖥️ แผงควบคุมเจ้าหน้าที่</a>
+      <a href="/pallets" class="nav-btn" style="background: #fef3c7; color: #92400e; font-weight: 700;">🪵 คุมพาเลท</a>
       <a href="/tv" class="nav-btn" target="_blank">📺 จอ TV ลานจอด</a>
       <a href="/" class="nav-btn" target="_blank">📱 หน้าคนขับ</a>
     </div>
   </header>
 
-  <div class="container" style="max-width: 1400px; margin-top: 10px;">
-    
+  <div class="container" style="max-width: 1460px; margin-top: 10px;">
+
     <!-- Filter & Action Bar -->
     <div class="no-print" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: var(--radius); padding: 18px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;">
-      
+
       <!-- Date Picker & Mode -->
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
         <label style="font-weight: 700; font-size: 0.95rem; color: #334155;">📅 เลือกวันที่:</label>
@@ -110,9 +111,9 @@
         </button>
       </div>
 
-      <!-- Search Plate & Forklift -->
+      <!-- Search -->
       <div style="display: flex; align-items: center; gap: 8px;">
-        <input type="text" id="searchPlate" class="form-input" placeholder="🔍 ค้นหาทะเบียน, คิว, โฟล์คลิฟต์..." style="width: 250px; padding: 8px 14px; font-size: 0.95rem;" oninput="filterTable()">
+        <input type="text" id="searchPlate" class="form-input" placeholder="🔍 ค้นหาสายส่ง, ทะเบียน, คิว, โฟล์คลิฟต์..." style="width: 280px; padding: 8px 14px; font-size: 0.95rem;" oninput="filterTable()">
       </div>
 
       <!-- Action Buttons -->
@@ -131,29 +132,37 @@
     </div>
 
     <!-- KPI Summary Cards -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 20px;">
-      
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 20px;">
+
       <div class="kpi-card">
         <div class="kpi-icon" style="background: #eff6ff; color: #2563eb;">🚚</div>
         <div>
           <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">รถที่ขึ้นสินค้าเสร็จ</div>
-          <div style="font-size: 1.8rem; font-weight: 900; color: #1e3a8a;" id="kpiTotal">0 คัน</div>
+          <div style="font-size: 1.7rem; font-weight: 900; color: #1e3a8a;" id="kpiTotal">0 คัน</div>
         </div>
       </div>
 
       <div class="kpi-card">
         <div class="kpi-icon" style="background: #f0fdf4; color: #16a34a;">⏱️</div>
         <div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">เวลาขึ้นสินค้าเฉลี่ย (ต่อคัน)</div>
-          <div style="font-size: 1.8rem; font-weight: 900; color: #15803d;" id="kpiAvgLoading">0 นาที</div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">เวลาขึ้นสินค้าเฉลี่ย</div>
+          <div style="font-size: 1.7rem; font-weight: 900; color: #15803d;" id="kpiAvgLoading">0 นาที</div>
         </div>
       </div>
 
       <div class="kpi-card">
         <div class="kpi-icon" style="background: #fffbeb; color: #d97706;">⏳</div>
         <div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">เวลารอคิวเฉลี่ยก่อนขึ้น</div>
-          <div style="font-size: 1.8rem; font-weight: 900; color: #b45309;" id="kpiAvgWait">0 นาที</div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">เวลารอคิวเฉลี่ย</div>
+          <div style="font-size: 1.7rem; font-weight: 900; color: #b45309;" id="kpiAvgWait">0 นาที</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon" style="background: #ffedd5; color: #c2410c;">🪵</div>
+        <div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">พาเลท (ออก / คืน)</div>
+          <div style="font-size: 1.45rem; font-weight: 900; color: #9a3412;" id="kpiPallets">0 / 0 ตัว</div>
         </div>
       </div>
 
@@ -166,15 +175,17 @@
           <tr>
             <th>#</th>
             <th>ลำดับคิว</th>
+            <th style="background: #fffbeb; color: #92400e;">🏢 ลูกค้า/สายส่ง</th>
             <th>ทะเบียนรถ</th>
             <th>ประเภทรถ</th>
             <th>ช่องโหลด</th>
-            <th style="color: #0369a1; background: #f0f9ff;">🚜 พนักงานโฟล์คลิฟต์</th>
-            <th>เวลาเริ่มขึ้น</th>
-            <th>เวลาเสร็จสิ้น</th>
-            <th style="background: #eff6ff; color: #1e40af;">⏱️ เวลาที่ใช้ขึ้นสินค้า</th>
-            <th>เวลารอคิว</th>
-            <th>รวมเวลาทั้งหมด</th>
+            <th style="color: #0369a1; background: #f0f9ff;">🚜 โฟล์คลิฟต์</th>
+            <th style="background: #ecfdf5; color: #047857;">📥 คืนพาเลท</th>
+            <th style="background: #ffedd5; color: #c2410c;">📤 รับพาเลทออก</th>
+            <th>เริ่มขึ้น</th>
+            <th>เสร็จสิ้น</th>
+            <th style="background: #eff6ff; color: #1e40af;">⏱️ เวลาขึ้นของ</th>
+            <th>เวลารอ</th>
             <th>ออเดอร์</th>
           </tr>
         </thead>
@@ -190,10 +201,18 @@
     let reportData = [];
     let isAllMode = false;
 
-    // Set Default Date to Today
+    function escHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function initDate() {
-      const today = new Date().toISOString().split('T')[0];
-      document.getElementById('filterDate').value = today;
+      // Thailand local date
+      const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      document.getElementById('filterDate').value = now.toISOString().split('T')[0];
     }
 
     async function loadReportData() {
@@ -206,10 +225,10 @@
         const data = await res.json();
         reportData = data.records || [];
 
-        // Update KPIs
         document.getElementById('kpiTotal').innerText = `${data.totalTrucks} คัน`;
         document.getElementById('kpiAvgLoading').innerText = `${data.avgLoadingMinutes} นาที`;
         document.getElementById('kpiAvgWait').innerText = `${data.avgWaitMinutes} นาที`;
+        document.getElementById('kpiPallets').innerText = `+${data.totalPalletsIssued || 0} / -${data.totalPalletsReturned || 0}`;
 
         renderTable(reportData);
       } catch (e) {
@@ -222,7 +241,7 @@
       if (!list || list.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="11" style="text-align: center; padding: 40px; color: var(--text-muted);">
+            <td colspan="14" style="text-align: center; padding: 40px; color: var(--text-muted);">
               <div style="font-size: 2rem; opacity: 0.4;">📭</div>
               <div style="margin-top: 8px; font-weight: 600;">ไม่พบข้อมูลประวัติการขึ้นสินค้าในวันที่เลือก</div>
             </td>
@@ -232,47 +251,39 @@
       }
 
       tbody.innerHTML = list.map((q, idx) => {
-        // Duration Color Badge
         let badgeClass = 'dur-green';
-        if (q.loading_minutes > 60) {
-          badgeClass = 'dur-red';
-        } else if (q.loading_minutes > 30) {
-          badgeClass = 'dur-yellow';
-        }
+        if (q.loading_minutes > 60) badgeClass = 'dur-red';
+        else if (q.loading_minutes > 30) badgeClass = 'dur-yellow';
 
         const startTime = q.started_loading_at ? (q.started_loading_at.split(' ')[1] || q.started_loading_at) : '-';
         const endTime = q.completed_at ? (q.completed_at.split(' ')[1] || q.completed_at) : '-';
+        const pRet = Number(q.pallets_returned || 0);
+        const pIss = Number(q.pallets_issued || 0);
 
         return `
           <tr>
             <td style="color: var(--text-muted); font-size: 0.85rem;">${idx + 1}</td>
+            <td><span style="font-weight: 800; color: #1e3a8a;">${escHtml(q.queue_number)}</span></td>
+            <td style="font-weight: 700; color: #7c2d12;">${q.customer_name ? escHtml(q.customer_name) : '<span style="color:#94a3b8;font-weight:normal;">-</span>'}</td>
             <td>
-              <span style="font-weight: 800; color: #1e3a8a; font-size: 1.05rem;">${q.queue_number}</span>
-            </td>
-            <td>
-              <span style="font-weight: 700; font-size: 1.05rem; background: #f1f5f9; padding: 3px 10px; border-radius: 6px;">
-                ${q.plate_number}
+              <span style="font-weight: 700; background: #f1f5f9; padding: 3px 9px; border-radius: 6px;">
+                ${escHtml(q.plate_number)}
               </span>
             </td>
-            <td>
-              <span class="badge ${q.zone_target === 1 ? 'badge-blue' : 'badge-purple'}">
-                ${q.vehicle_type_label}
-              </span>
-            </td>
-            <td style="font-weight: 600;">${q.assigned_bay_name || '-'}</td>
+            <td><span class="badge ${q.zone_target === 1 ? 'badge-blue' : 'badge-purple'}">${escHtml(q.vehicle_type_label)}</span></td>
+            <td style="font-weight: 600;">${escHtml(q.assigned_bay_name || '-')}</td>
             <td style="font-weight: 700; color: #0284c7;">
-              ${q.forklift_driver ? `🚜 ${q.forklift_driver}` : '<span style="color:var(--text-muted); font-weight:normal;">-</span>'}
+              ${q.forklift_driver ? `🚜 ${escHtml(q.forklift_driver)}` : '<span style="color:var(--text-muted); font-weight:normal;">-</span>'}
             </td>
-            <td style="color: #1e3a8a; font-weight: 600;">${startTime}</td>
-            <td style="color: var(--success); font-weight: 600;">${endTime}</td>
+            <td style="font-weight: 800; color: #047857; text-align: center;">${pRet > 0 ? `-${pRet}` : '<span style="color:#cbd5e1;">0</span>'}</td>
+            <td style="font-weight: 800; color: #c2410c; text-align: center;">${pIss > 0 ? `+${pIss}` : '<span style="color:#cbd5e1;">0</span>'}</td>
+            <td style="color: #1e3a8a; font-weight: 600;">${escHtml(startTime)}</td>
+            <td style="color: var(--success); font-weight: 600;">${escHtml(endTime)}</td>
             <td style="background: #f8fafc;">
-              <span class="duration-badge ${badgeClass}">
-                ⏱️ ${q.loading_duration_text}
-              </span>
+              <span class="duration-badge ${badgeClass}">⏱️ ${escHtml(q.loading_duration_text)}</span>
             </td>
-            <td style="color: var(--text-muted);">${q.wait_duration_text}</td>
-            <td style="font-weight: 700; color: #334155;">${q.total_duration_text}</td>
-            <td style="color: var(--text-muted); font-size: 0.85rem;">${q.order_no || '-'}</td>
+            <td style="color: var(--text-muted);">${escHtml(q.wait_duration_text)}</td>
+            <td style="color: var(--text-muted); font-size: 0.85rem;">${escHtml(q.order_no || '-')}</td>
           </tr>
         `;
       }).join('');
@@ -284,10 +295,11 @@
         renderTable(reportData);
         return;
       }
-      const filtered = reportData.filter(item => 
+      const filtered = reportData.filter(item =>
         (item.plate_number && item.plate_number.toLowerCase().includes(q)) ||
         (item.queue_number && item.queue_number.toLowerCase().includes(q)) ||
-        (item.forklift_driver && item.forklift_driver.toLowerCase().includes(q))
+        (item.forklift_driver && item.forklift_driver.toLowerCase().includes(q)) ||
+        (item.customer_name && item.customer_name.toLowerCase().includes(q))
       );
       renderTable(filtered);
     }

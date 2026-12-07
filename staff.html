@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>แผงควบคุมคิวขึ้นสินค้า | เจ้าหน้าที่คลัง</title>
+  <title>แผงควบคุมคิวขึ้นสินค้า & พาเลท | เจ้าหน้าที่คลัง</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
   <style>
@@ -11,10 +11,10 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 14px;
+      padding: 6px 12px;
       border-radius: 8px;
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
     }
     .modal-overlay {
       position: fixed;
@@ -25,34 +25,92 @@
       justify-content: center;
       z-index: 1000;
     }
+    .pallet-alert-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      margin-top: 4px;
+    }
+    .pallet-alert-warn {
+      background: #ffedd5;
+      color: #c2410c;
+      border: 1px solid #fdba74;
+    }
+    .pallet-alert-ok {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+    .pallet-box {
+      background: #fffbeb;
+      border: 1.5px solid #fcd34d;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .pallet-box-green {
+      background: #f0fdf4;
+      border: 1.5px solid #86efac;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .compact-input {
+      font-size: 0.92rem !important;
+      padding: 7px 10px !important;
+      border-radius: 8px !important;
+    }
+    .db-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 6px;
+    }
+    .db-pill.turso { background: #dcfce7; color: #166534; }
+    .db-pill.local { background: #fef3c7; color: #92400e; }
   </style>
 </head>
 <body>
 
   <!-- Top Navigation -->
-  <header class="app-header">
+  <header class="app-header" style="flex-wrap: wrap; gap: 10px;">
     <div class="brand">
       <span class="brand-icon">📦</span>
       <div>
-        <div>แผงควบคุมคิวขึ้นสินค้า</div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">คลังสินค้า - จุดโหลดสินค้า 2 จุด (4 ช่อง)</div>
+        <div style="display: flex; align-items: center; flex-wrap: wrap;">
+          <span>แผงควบคุมคิวขึ้นสินค้า</span>
+          <span id="dbModePill" class="db-pill local">💾 Local DB</span>
+        </div>
+        <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">คลังสินค้า - จุดโหลด 2 จุด (4 ช่อง) & ระบบคุมพาเลทไม้เช่า</div>
       </div>
     </div>
-    
-    <div style="display: flex; align-items: center; gap: 10px;">
+
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
       <div class="stat-badge" style="background: #fef3c7; color: #b45309;">
         <span>⏳ รอคิว:</span>
-        <span id="statWaiting" style="font-size: 1.1rem;">0</span>
+        <span id="statWaiting" style="font-size: 1.05rem;">0</span>
       </div>
       <div class="stat-badge" style="background: #dcfce7; color: #15803d;">
-        <span>✅ เสร็จแล้ววันนี้:</span>
-        <span id="statCompleted" style="font-size: 1.1rem;">0</span>
+        <span>✅ เสร็จวันนี้:</span>
+        <span id="statCompleted" style="font-size: 1.05rem;">0</span>
       </div>
+      <a href="/pallets" class="stat-badge" style="background: #ffedd5; color: #9a3412; text-decoration: none; border: 1px solid #fdba74;" title="คลิกเพื่อเปิดศูนย์ควบคุมพาเลท">
+        <span>🪵 ค้างนอกคลัง:</span>
+        <span id="statPalletOutstanding" style="font-size: 1.05rem;">0</span>
+        <span style="font-size: 0.8rem;">ตัว</span>
+      </a>
 
-      <div class="nav-links">
+      <div class="nav-links" style="flex-wrap: wrap;">
+        <a href="/pallets" class="nav-btn" style="background: #fef3c7; color: #92400e; font-weight: 700; border: 1px solid #fcd34d;">🪵 คุมพาเลท</a>
         <a href="/report" class="nav-btn" target="_blank" style="background: #ecfdf5; color: #047857; font-weight: 700;">📊 รายงานประวัติ</a>
-        <a href="/tv" class="nav-btn" target="_blank">📺 จอ TV ลานจอด</a>
-        <a href="/qr" class="nav-btn" target="_blank">🖨️ ป้าย QR Code</a>
+        <a href="/tv" class="nav-btn" target="_blank">📺 จอ TV</a>
+        <a href="/qr" class="nav-btn" target="_blank">🖨️ QR Code</a>
         <a href="/" class="nav-btn" target="_blank">📱 หน้าคนขับ</a>
         <button class="nav-btn" onclick="openManualModal()" style="border:none; cursor:pointer; background: #e0e7ff; color: #3730a3;">
           ➕ เพิ่มคิวแทนคนขับ
@@ -61,13 +119,13 @@
     </div>
   </header>
 
-  <div class="container" style="max-width: 1400px;">
-    
+  <div class="container" style="max-width: 1440px;">
+
     <div class="staff-grid">
-      
+
       <!-- Left Column: Loading Bays by Zones -->
       <div>
-        
+
         <!-- Zone 1: Normal Trucks (3 Bays) -->
         <div class="zone-section">
           <div class="zone-header">
@@ -111,7 +169,7 @@
       <!-- Right Column: Waiting Queues -->
       <div>
         <div class="zone-section" style="position: sticky; top: 80px;">
-          
+
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
             <h3 style="font-size: 1.15rem; font-weight: 800; color: #1e293b;">
               📋 รายการรถที่กำลังรอคิว
@@ -134,9 +192,9 @@
             <!-- Rendered by JS -->
           </div>
 
-          <div style="margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; justify-content: space-between;">
-            <button class="btn btn-sm" style="background: #f8fafc; color: var(--danger); border: 1px solid #fca5a5;" onclick="resetSystemDaily()">
-              🗑️ ล้างข้อมูลคิว/เริ่มวันใหม่
+          <div style="margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; justify-content: space-between; gap: 8px;">
+            <button class="btn btn-sm" style="background: #f8fafc; color: var(--danger); border: 1px solid #fca5a5;" onclick="resetSystemDaily()" title="ล้างเฉพาะคิวรายวัน ยอดค้างพาเลทจะไม่หาย">
+              🗑️ ล้างคิว/เริ่มวันใหม่
             </button>
             <button class="btn btn-sm" style="background: #f1f5f9; color: #475569;" onclick="fetchState()">
               🔄 รีเฟรช
@@ -160,7 +218,11 @@
       <form onsubmit="handleManualAdd(event)">
         <div class="form-group">
           <label class="form-label">ทะเบียนรถ *</label>
-          <input type="text" id="manualPlate" class="form-input" placeholder="เช่น 1กข-1234" required>
+          <input type="text" id="manualPlate" class="form-input" placeholder="เช่น 1กข-1234" oninput="autoFillManualCustomer(this.value)" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ลูกค้า / สายส่ง (สำหรับคุมพาเลท)</label>
+          <input type="text" id="manualCustomer" list="customerDatalist" class="form-input" placeholder="พิมพ์หรือเลือกชื่อสายส่ง">
         </div>
         <div class="form-group">
           <label class="form-label">ประเภทรถ *</label>
@@ -187,13 +249,56 @@
     </div>
   </div>
 
-  <!-- Datalist for Forklift Drivers -->
+  <!-- Datalists -->
   <datalist id="forkliftDatalist"></datalist>
+  <datalist id="customerDatalist"></datalist>
 
   <script>
     let systemState = null;
     let activeTab = 1;
     let sseSource = null;
+    // Preserve staff typed drafts across SSE re-renders
+    const bayDrafts = {};
+
+    function escHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizePlateJS(plate) {
+      return String(plate || '').replace(/[\s\-_.]+/g, '').toUpperCase();
+    }
+
+    function saveDraft(bayId, field, value) {
+      if (!bayDrafts[bayId]) bayDrafts[bayId] = {};
+      bayDrafts[bayId][field] = value;
+
+      if (field === 'customer') {
+        updateLiveBalanceBadge(bayId, value);
+      }
+    }
+
+    function updateLiveBalanceBadge(bayId, customerName) {
+      const el = document.getElementById(`liveBal_${bayId}`);
+      if (!el || !systemState) return;
+      const clean = (customerName || '').trim();
+      if (!clean) {
+        el.innerHTML = '';
+        return;
+      }
+      const bal = (systemState.customerBalances && systemState.customerBalances[clean]) || 0;
+      if (bal > 0) {
+        el.innerHTML = `<span class="pallet-alert-pill pallet-alert-warn">🪵 ค้างพาเลทเดิม: ${bal} ตัว</span>`;
+      } else if (bal < 0) {
+        el.innerHTML = `<span class="pallet-alert-pill pallet-alert-ok">🪵 ฝาก/คืนเกินไว้: ${Math.abs(bal)} ตัว</span>`;
+      } else {
+        el.innerHTML = `<span class="pallet-alert-pill pallet-alert-ok">🪵 ไม่มียอดค้างพาเลท (0 ตัว)</span>`;
+      }
+    }
 
     async function fetchState() {
       try {
@@ -209,31 +314,51 @@
     function renderDashboard() {
       if (!systemState) return;
 
-      // Update Header Stats
+      // DB Mode indicator
+      const dbPill = document.getElementById('dbModePill');
+      if (systemState.dbMode === 'turso') {
+        dbPill.className = 'db-pill turso';
+        dbPill.innerText = '☁️ Turso Cloud DB';
+      } else {
+        dbPill.className = 'db-pill local';
+        dbPill.innerText = '💾 Local SQLite';
+      }
+
+      // Header Stats
       document.getElementById('statWaiting').innerText = systemState.stats.waitingTotal;
       document.getElementById('statCompleted').innerText = systemState.stats.completedToday;
+      document.getElementById('statPalletOutstanding').innerText = systemState.stats.palletOutstandingTotal ?? 0;
       document.getElementById('waitingBadgeCount').innerText = `${systemState.stats.waitingTotal} คัน`;
 
       document.getElementById('countZ1').innerText = systemState.waitingZone1.length;
       document.getElementById('countZ2').innerText = systemState.waitingZone2.length;
 
-      // Render Zone 1 Bays (ID 1, 2, 3)
+      // Clear drafts for idle bays
+      for (const b of systemState.bays) {
+        if (b.status === 'IDLE') delete bayDrafts[b.id];
+      }
+
+      // Render Zone 1 Bays
       const zone1Container = document.getElementById('zone1BaysContainer');
       const zone1Bays = systemState.bays.filter(b => b.zone_id === 1);
       zone1Container.innerHTML = zone1Bays.map(renderBayCard).join('');
 
-      // Render Zone 2 Bay (ID 4)
+      // Render Zone 2 Bay
       const zone2Container = document.getElementById('zone2BaysContainer');
       const zone2Bays = systemState.bays.filter(b => b.zone_id === 2);
       zone2Container.innerHTML = zone2Bays.map(renderBayCard).join('');
 
-      // Render Waiting Queues List
+      // Render Waiting Queues
       renderQueueList();
 
-      // Update Datalist of Forklift Drivers
-      const datalist = document.getElementById('forkliftDatalist');
-      if (datalist && systemState.forkliftDrivers) {
-        datalist.innerHTML = systemState.forkliftDrivers.map(d => `<option value="${d}">`).join('');
+      // Update Datalists
+      const forkliftDl = document.getElementById('forkliftDatalist');
+      if (forkliftDl && systemState.forkliftDrivers) {
+        forkliftDl.innerHTML = systemState.forkliftDrivers.map(d => `<option value="${escHtml(d)}">`).join('');
+      }
+      const customerDl = document.getElementById('customerDatalist');
+      if (customerDl && systemState.customers) {
+        customerDl.innerHTML = systemState.customers.map(c => `<option value="${escHtml(c)}">`).join('');
       }
     }
 
@@ -243,6 +368,12 @@
       if (bay.status === 'CALLED') statusBadge = '<span class="badge badge-yellow">🔔 เรียกแล้ว (กำลังเข้าเทียบ)</span>';
       if (bay.status === 'LOADING') statusBadge = '<span class="badge badge-green">🚚 กำลังขึ้นสินค้า</span>';
 
+      const draft = bayDrafts[bay.id] || {};
+      const resolvedCustomer = draft.customer !== undefined ? draft.customer : (bay.customer_name || '');
+      const currentBal = resolvedCustomer
+        ? ((systemState.customerBalances && systemState.customerBalances[resolvedCustomer.trim()]) || 0)
+        : (bay.customer_pallet_balance || 0);
+
       let truckContent = `
         <div style="text-align: center; padding: 24px 0; color: var(--text-muted);">
           <div style="font-size: 2rem; opacity: 0.4;">🅿️</div>
@@ -251,24 +382,42 @@
       `;
 
       if (bay.current_queue_id) {
+        const palletBadgeHtml = resolvedCustomer
+          ? (currentBal > 0
+              ? `<span class="pallet-alert-pill pallet-alert-warn">🪵 ค้างพาเลทเดิม: ${currentBal} ตัว</span>`
+              : `<span class="pallet-alert-pill pallet-alert-ok">🪵 ยอดค้างพาเลท: ${currentBal} ตัว</span>`)
+          : '';
+
         truckContent = `
           <div class="bay-truck-info">
             <div style="display: flex; justify-content: space-between; align-items: baseline;">
-              <span style="font-size: 1.5rem; font-weight: 900; color: var(--primary);">${bay.queue_number || '-'}</span>
-              <span class="badge badge-blue">${bay.vehicle_type_label || '-'}</span>
+              <span style="font-size: 1.5rem; font-weight: 900; color: var(--primary);">${escHtml(bay.queue_number || '-')}</span>
+              <span class="badge badge-blue">${escHtml(bay.vehicle_type_label || '-')}</span>
             </div>
             <div style="font-size: 1.15rem; font-weight: 700; color: #1e293b; margin-top: 2px;">
-              ทะเบียน: ${bay.plate_number || '-'}
+              ทะเบียน: ${escHtml(bay.plate_number || '-')}
             </div>
-            ${bay.driver_phone ? `<div style="font-size: 0.85rem; color: #475569;">📞 โทร: ${bay.driver_phone}</div>` : ''}
-            ${bay.order_no ? `<div style="font-size: 0.85rem; color: #475569;">📦 ออเดอร์: ${bay.order_no}</div>` : ''}
-            ${bay.forklift_driver ? `
-              <div style="font-size: 0.85rem; font-weight: 700; color: #0369a1; background: #e0f2fe; padding: 3px 8px; border-radius: 6px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;">
-                🚜 โฟล์คลิฟต์: ${bay.forklift_driver}
-                <button onclick="editForkliftDriver(${bay.id}, '${bay.forklift_driver}')" style="border:none; background:none; cursor:pointer; font-size: 0.75rem;" title="แก้ไข">✏️</button>
+            ${bay.customer_name ? `
+              <div style="font-size: 0.88rem; font-weight: 700; color: #7c2d12; margin-top: 2px; display: flex; align-items: center; gap: 4px;">
+                <span>🏢 สายส่ง: ${escHtml(bay.customer_name)}</span>
+                ${bay.status === 'LOADING' ? `<button onclick="editBayCustomer(${bay.id}, '${escHtml(bay.customer_name)}')" style="border:none; background:none; cursor:pointer; font-size: 0.78rem;" title="แก้ไขสายส่ง">✏️</button>` : ''}
               </div>
             ` : ''}
-            ${bay.started_loading_at ? `<div style="font-size: 0.8rem; color: var(--success); font-weight: 600; margin-top: 4px;">⏱️ เริ่มโหลด: ${bay.started_loading_at.split(' ')[1] || bay.started_loading_at}</div>` : ''}
+            <div id="liveBal_${bay.id}">${palletBadgeHtml}</div>
+            ${bay.driver_phone ? `<div style="font-size: 0.82rem; color: #475569; margin-top: 3px;">📞 โทร: ${escHtml(bay.driver_phone)}</div>` : ''}
+            ${bay.order_no ? `<div style="font-size: 0.82rem; color: #475569;">📦 ออเดอร์: ${escHtml(bay.order_no)}</div>` : ''}
+            ${bay.forklift_driver ? `
+              <div style="font-size: 0.82rem; font-weight: 700; color: #0369a1; background: #e0f2fe; padding: 3px 8px; border-radius: 6px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;">
+                🚜 โฟล์คลิฟต์: ${escHtml(bay.forklift_driver)}
+                <button onclick="editForkliftDriver(${bay.id}, '${escHtml(bay.forklift_driver)}')" style="border:none; background:none; cursor:pointer; font-size: 0.75rem;" title="แก้ไข">✏️</button>
+              </div>
+            ` : ''}
+            ${Number(bay.pallets_returned || 0) > 0 ? `
+              <div style="font-size: 0.82rem; font-weight: 700; color: #15803d; margin-top: 4px;">
+                📥 คืนพาเลทรอบนี้แล้ว: ${bay.pallets_returned} ตัว
+              </div>
+            ` : ''}
+            ${bay.started_loading_at ? `<div style="font-size: 0.8rem; color: var(--success); font-weight: 600; margin-top: 4px;">⏱️ เริ่มโหลด: ${escHtml(bay.started_loading_at.split(' ')[1] || bay.started_loading_at)}</div>` : ''}
           </div>
         `;
       }
@@ -281,17 +430,41 @@
           </button>
         `;
       } else if (bay.status === 'CALLED') {
+        const draftForklift = draft.forklift !== undefined ? draft.forklift : (bay.forklift_driver || '');
+        const draftReturn = draft.palletsReturned !== undefined ? draft.palletsReturned : '0';
+
         actionsHtml = `
           <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
-            <div>
-              <label style="font-size: 0.8rem; font-weight: 700; color: #475569; display: block; margin-bottom: 2px;">🚜 พนักงานโฟล์คลิฟต์:</label>
-              <input type="text" id="forkliftInput_${bay.id}" list="forkliftDatalist" class="form-input" style="font-size: 0.9rem; padding: 6px 10px;" placeholder="พิมพ์หรือเลือกชื่อพนักงาน">
+            <div class="pallet-box">
+              <div style="margin-bottom: 6px;">
+                <label style="font-size: 0.78rem; font-weight: 700; color: #92400e; display: block; margin-bottom: 2px;">🏢 ลูกค้า / สายส่ง (คุมพาเลท):</label>
+                <input type="text" id="customerInput_${bay.id}" list="customerDatalist" class="form-input compact-input"
+                  value="${escHtml(resolvedCustomer)}"
+                  oninput="saveDraft(${bay.id}, 'customer', this.value)"
+                  placeholder="พิมพ์หรือเลือกสายส่ง">
+              </div>
+              <div>
+                <label style="font-size: 0.78rem; font-weight: 700; color: #92400e; display: block; margin-bottom: 2px;">📥 พาเลทไม้เช่าที่นำมาคืนรอบนี้ (ตัว):</label>
+                <input type="number" min="0" step="1" id="returnPalletInput_${bay.id}" class="form-input compact-input"
+                  value="${escHtml(draftReturn)}"
+                  oninput="saveDraft(${bay.id}, 'palletsReturned', this.value)"
+                  placeholder="0">
+              </div>
             </div>
+
+            <div>
+              <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block; margin-bottom: 2px;">🚜 พนักงานโฟล์คลิฟต์:</label>
+              <input type="text" id="forkliftInput_${bay.id}" list="forkliftDatalist" class="form-input compact-input"
+                value="${escHtml(draftForklift)}"
+                oninput="saveDraft(${bay.id}, 'forklift', this.value)"
+                placeholder="พิมพ์หรือเลือกชื่อพนักงาน">
+            </div>
+
             <div style="display: flex; gap: 6px;">
-              <button class="btn btn-success" style="flex: 2;" onclick="startLoading(${bay.id})">
+              <button class="btn btn-success" style="flex: 2; padding: 11px 12px; font-size: 0.95rem;" onclick="startLoading(${bay.id})">
                 🚚 เริ่มขึ้นของ
               </button>
-              <button class="btn btn-warning" style="flex: 1;" onclick="announceBay(${bay.id})" title="กดเพื่อประกาศเสียงซ้ำ">
+              <button class="btn btn-warning" style="flex: 1; padding: 11px 10px; font-size: 0.9rem;" onclick="announceBay(${bay.id})" title="กดเพื่อประกาศเสียงซ้ำ">
                 🔊 ประกาศ
               </button>
             </div>
@@ -301,17 +474,50 @@
           </div>
         `;
       } else if (bay.status === 'LOADING') {
+        const draftIssued = draft.palletsIssued !== undefined ? draft.palletsIssued : '0';
+        const draftLateReturn = draft.palletsLateReturn !== undefined ? draft.palletsLateReturn : '0';
+
         actionsHtml = `
-          <button class="btn btn-success" onclick="completeBay(${bay.id})">
-            ✅ โหลดเสร็จสิ้น / ปล่อยรถ
-          </button>
+          <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+            <div class="pallet-box-green">
+              ${!bay.customer_name ? `
+                <div style="margin-bottom: 6px;">
+                  <label style="font-size: 0.78rem; font-weight: 700; color: #166534; display: block; margin-bottom: 2px;">🏢 ลูกค้า / สายส่ง:</label>
+                  <input type="text" id="customerInput_${bay.id}" list="customerDatalist" class="form-input compact-input"
+                    value="${escHtml(resolvedCustomer)}"
+                    oninput="saveDraft(${bay.id}, 'customer', this.value)"
+                    placeholder="พิมพ์หรือเลือกสายส่ง">
+                </div>
+              ` : ''}
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                <div>
+                  <label style="font-size: 0.76rem; font-weight: 700; color: #166534; display: block; margin-bottom: 2px;">📤 พาเลทขึ้นรถ (ตัว):</label>
+                  <input type="number" min="0" step="1" id="issuePalletInput_${bay.id}" class="form-input compact-input"
+                    value="${escHtml(draftIssued)}"
+                    oninput="saveDraft(${bay.id}, 'palletsIssued', this.value)"
+                    placeholder="0">
+                </div>
+                <div>
+                  <label style="font-size: 0.76rem; font-weight: 700; color: #0f766e; display: block; margin-bottom: 2px;">📥 คืนเพิ่ม (ถ้ามี):</label>
+                  <input type="number" min="0" step="1" id="lateReturnInput_${bay.id}" class="form-input compact-input"
+                    value="${escHtml(draftLateReturn)}"
+                    oninput="saveDraft(${bay.id}, 'palletsLateReturn', this.value)"
+                    placeholder="0">
+                </div>
+              </div>
+            </div>
+
+            <button class="btn btn-success" onclick="completeBay(${bay.id})">
+              ✅ โหลดเสร็จสิ้น / ปล่อยรถ
+            </button>
+          </div>
         `;
       }
 
       return `
         <div class="bay-card ${statusClass}">
           <div class="bay-title">
-            <span>${bay.name}</span>
+            <span>${escHtml(bay.name)}</span>
             ${statusBadge}
           </div>
           ${truckContent}
@@ -339,15 +545,23 @@
       container.innerHTML = list.map((q, idx) => `
         <div class="queue-card">
           <div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-weight: 800; font-size: 1.1rem; color: #1e3a8a;">#${idx + 1} [${q.queue_number}]</span>
-              <span class="badge ${q.zone_target === 1 ? 'badge-blue' : 'badge-purple'}">${q.vehicle_type_label}</span>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span style="font-weight: 800; font-size: 1.05rem; color: #1e3a8a;">#${idx + 1} [${escHtml(q.queue_number)}]</span>
+              <span class="badge ${q.zone_target === 1 ? 'badge-blue' : 'badge-purple'}">${escHtml(q.vehicle_type_label)}</span>
             </div>
             <div style="font-weight: 700; font-size: 1rem; color: #1e293b; margin-top: 2px;">
-              ทะเบียน: ${q.plate_number}
+              ทะเบียน: ${escHtml(q.plate_number)}
             </div>
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-              มาถึง: ${q.created_at.split(' ')[1] || q.created_at} ${q.driver_phone ? `| 📞 ${q.driver_phone}` : ''}
+            ${q.customer_name ? `
+              <div style="font-size: 0.82rem; font-weight: 700; color: #7c2d12; margin-top: 2px;">
+                🏢 ${escHtml(q.customer_name)}
+                ${q.customer_pallet_balance > 0
+                  ? `<span class="pallet-alert-pill pallet-alert-warn" style="margin-left: 4px; margin-top: 0;">🪵 ค้าง ${q.customer_pallet_balance} ตัว</span>`
+                  : ''}
+              </div>
+            ` : ''}
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
+              มาถึง: ${escHtml(q.created_at.split(' ')[1] || q.created_at)} ${q.driver_phone ? `| 📞 ${escHtml(q.driver_phone)}` : ''}
             </div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;">
@@ -387,7 +601,6 @@
     }
 
     async function callSpecificQueue(queueId, zoneTarget) {
-      // Find idle bay in this zone
       const idleBays = systemState.bays.filter(b => b.zone_id === zoneTarget && b.status === 'IDLE');
       if (idleBays.length === 0) {
         alert('ไม่มีช่องโหลดว่างในโซนนี้ กรุณารอช่องว่างหรือเคลียร์ช่องเดิมก่อน');
@@ -417,17 +630,39 @@
     }
 
     async function startLoading(bayId) {
-      const input = document.getElementById(`forkliftInput_${bayId}`);
-      const driverName = input ? input.value.trim() : '';
+      const forkliftEl = document.getElementById(`forkliftInput_${bayId}`);
+      const customerEl = document.getElementById(`customerInput_${bayId}`);
+      const returnEl = document.getElementById(`returnPalletInput_${bayId}`);
+
+      const driverName = forkliftEl ? forkliftEl.value.trim() : '';
+      const customerName = customerEl ? customerEl.value.trim() : '';
+      const palletsReturned = returnEl ? Math.max(0, parseInt(returnEl.value || '0', 10) || 0) : 0;
+
+      if (palletsReturned > 0 && !customerName) {
+        alert('กรุณาระบุชื่อ "ลูกค้า / สายส่ง" ก่อนบันทึกจำนวนพาเลทที่นำมาคืน');
+        if (customerEl) customerEl.focus();
+        return;
+      }
 
       try {
-        await fetch('/api/bay/start', {
+        const res = await fetch('/api/bay/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bay_id: bayId, forklift_driver: driverName })
+          body: JSON.stringify({
+            bay_id: bayId,
+            forklift_driver: driverName,
+            customer_name: customerName,
+            pallets_returned: palletsReturned
+          })
         });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'เกิดข้อผิดพลาด');
+          return;
+        }
+        delete bayDrafts[bayId];
       } catch (e) {
-        alert('เกิดข้อผิดพลาด');
+        alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
       }
     }
 
@@ -445,16 +680,65 @@
       }
     }
 
-    async function completeBay(bayId) {
-      if (!confirm('ยืนยันขึ้นสินค้าเสร็จสิ้น และปล่อยช่องโหลดให้ว่าง?')) return;
+    async function editBayCustomer(bayId, currentName) {
+      const newName = prompt('แก้ไขชื่อลูกค้า / สายส่ง:', currentName || '');
+      if (newName === null) return;
       try {
-        await fetch('/api/bay/complete', {
+        await fetch('/api/bay/update_driver', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bay_id: bayId })
+          body: JSON.stringify({ bay_id: bayId, customer_name: newName.trim() })
         });
       } catch (e) {
-        alert('เกิดข้อผิดพลาด');
+        alert('เกิดข้อผิดพลาดในการอัปเดตชื่อสายส่ง');
+      }
+    }
+
+    async function completeBay(bayId) {
+      const bay = systemState.bays.find(b => b.id === bayId);
+      const customerEl = document.getElementById(`customerInput_${bayId}`);
+      const issueEl = document.getElementById(`issuePalletInput_${bayId}`);
+      const lateReturnEl = document.getElementById(`lateReturnInput_${bayId}`);
+
+      const customerName = (customerEl ? customerEl.value.trim() : (bay?.customer_name || '')).trim();
+      const palletsIssued = issueEl ? Math.max(0, parseInt(issueEl.value || '0', 10) || 0) : 0;
+      const lateReturned = lateReturnEl ? Math.max(0, parseInt(lateReturnEl.value || '0', 10) || 0) : 0;
+
+      if ((palletsIssued > 0 || lateReturned > 0) && !customerName) {
+        alert('กรุณาระบุชื่อ "ลูกค้า / สายส่ง" ก่อนบันทึกยอดพาเลทไม้เช่า');
+        if (customerEl) customerEl.focus();
+        return;
+      }
+
+      let confirmMsg = 'ยืนยันขึ้นสินค้าเสร็จสิ้น และปล่อยช่องโหลดให้ว่าง?';
+      if (palletsIssued > 0 || lateReturned > 0) {
+        confirmMsg = `ยืนยันปล่อยรถ (${customerName})\n` +
+          (palletsIssued > 0 ? `• บันทึกรับพาเลทออก: +${palletsIssued} ตัว\n` : '') +
+          (lateReturned > 0 ? `• บันทึกคืนพาเลทเพิ่ม: -${lateReturned} ตัว\n` : '') +
+          `\nต้องการยืนยันใช่หรือไม่?`;
+      }
+
+      if (!confirm(confirmMsg)) return;
+
+      try {
+        const res = await fetch('/api/bay/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            bay_id: bayId,
+            customer_name: customerName,
+            pallets_issued: palletsIssued,
+            pallets_returned: lateReturned
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'เกิดข้อผิดพลาด');
+          return;
+        }
+        delete bayDrafts[bayId];
+      } catch (e) {
+        alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
       }
     }
 
@@ -466,6 +750,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bay_id: bayId })
         });
+        delete bayDrafts[bayId];
       } catch (e) {
         alert('เกิดข้อผิดพลาด');
       }
@@ -497,9 +782,11 @@
     }
 
     async function resetSystemDaily() {
-      if (!confirm('⚠️ คำเตือน: คุณต้องการล้างข้อมูลคิวทั้งหมดในระบบใช่หรือไม่? (เหมาะสำหรับเริ่มวันใหม่ หรือทดสอบระบบ)')) return;
+      if (!confirm('⚠️ ล้างข้อมูลคิวทั้งหมดเพื่อเริ่มวันใหม่ใช่หรือไม่?\n(หมายเหตุ: ยอดค้างพาเลทไม้เช่าและรายชื่อสายส่งจะยังคงอยู่ครบ ไม่ถูกลบ)')) return;
       try {
-        await fetch('/api/system/reset', { method: 'POST' });
+        const res = await fetch('/api/system/reset', { method: 'POST' });
+        const d = await res.json();
+        if (d.message) alert(d.message);
         fetchState();
       } catch (e) {
         alert('เกิดข้อผิดพลาด');
@@ -514,10 +801,21 @@
     function closeManualModal() {
       document.getElementById('manualModal').style.display = 'none';
       document.getElementById('manualPlate').value = '';
+      document.getElementById('manualCustomer').value = '';
+      document.getElementById('manualPhone').value = '';
+      document.getElementById('manualOrder').value = '';
+    }
+    function autoFillManualCustomer(plateVal) {
+      if (!systemState || !systemState.plateCustomerMap) return;
+      const mapped = systemState.plateCustomerMap[normalizePlateJS(plateVal)];
+      if (mapped) {
+        document.getElementById('manualCustomer').value = mapped;
+      }
     }
     async function handleManualAdd(e) {
       e.preventDefault();
       const plate = document.getElementById('manualPlate').value.trim();
+      const customer = document.getElementById('manualCustomer').value.trim();
       const vehicle = document.getElementById('manualVehicle').value;
       const phone = document.getElementById('manualPhone').value.trim();
       const order = document.getElementById('manualOrder').value.trim();
@@ -528,6 +826,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             plate_number: plate,
+            customer_name: customer,
             vehicle_type: vehicle,
             driver_phone: phone,
             order_no: order
