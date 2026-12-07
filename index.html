@@ -72,12 +72,6 @@
 
         <!-- Driver Phone (Optional) -->
         <div class="form-group">
-          <label class="form-label" for="customerName">ชื่อลูกค้า / สายส่ง (ถ้ามี)</label>
-          <input type="text" id="customerName" class="form-input" placeholder="เช่น สายส่งสมชาย หรือ ชื่อร้านค้า">
-          <div class="form-hint">ถ้าไม่แน่ใจสามารถเว้นว่างไว้ให้เจ้าหน้าที่ระบุให้ได้</div>
-        </div>
-
-        <div class="form-group">
           <label class="form-label" for="driverPhone">เบอร์โทรศัพท์คนขับ (ถ้ามี)</label>
           <input type="tel" id="driverPhone" class="form-input" placeholder="เช่น 0812345678">
           <div class="form-hint">สำหรับเจ้าหน้าที่ติดต่อกรณีเร่งด่วน</div>
@@ -156,7 +150,6 @@
     async function handleRegister(e) {
       e.preventDefault();
       const plate = document.getElementById('plateNumber').value.trim();
-      const customer = document.getElementById('customerName').value.trim();
       const phone = document.getElementById('driverPhone').value.trim();
       const order = document.getElementById('orderNo').value.trim();
       const btn = document.getElementById('btnSubmit');
@@ -175,7 +168,6 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             plate_number: plate,
-            customer_name: customer,
             vehicle_type: selectedVehicle,
             driver_phone: phone,
             order_no: order

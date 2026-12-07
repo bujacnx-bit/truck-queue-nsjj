@@ -1106,9 +1106,9 @@ async function handleApi(req, res, parsedUrl) {
       return jsonResponse(200, { success: true, bay, queue: targetQueue });
     }
 
-    // 9. Start Loading (+ optional Customer & Pallets Returned)
+    // 9. Start Loading (+ optional Customer, Planned Pallets Out & Pallets Returned)
     if (pathname === '/api/bay/start') {
-      const { bay_id, forklift_driver, customer_name, pallets_returned, pallet_note } = data;
+      const { bay_id, forklift_driver, customer_name, pallets_returned, pallets_issued, pallet_note } = data;
       const bay = await db.get('SELECT * FROM bays WHERE id = ?', [bay_id]);
       if (!bay || !bay.current_queue_id) {
         return jsonResponse(400, { error: 'ไม่มีคิวที่กำลังรอขึ้นของในช่องนี้' });
@@ -1118,9 +1118,10 @@ async function handleApi(req, res, parsedUrl) {
       const driverName = (forklift_driver || '').trim();
       const resolvedCustomer = (customer_name !== undefined ? customer_name : (queue?.customer_name || '')).trim();
       const returnedQty = Math.max(0, parseInt(pallets_returned || 0, 10) || 0);
+      const plannedIssuedQty = Math.max(0, parseInt(pallets_issued || 0, 10) || 0);
 
-      if (returnedQty > 0 && !resolvedCustomer) {
-        return jsonResponse(400, { error: 'กรุณาระบุชื่อลูกค้า/สายส่ง ก่อนบันทึกจำนวนพาเลทที่นำมาคืน' });
+      if ((returnedQty > 0 || plannedIssuedQty > 0) && !resolvedCustomer) {
+        return jsonResponse(400, { error: 'กรุณาระบุชื่อลูกค้า/สายส่ง ก่อนบันทึกจำนวนพาเลท' });
       }
 
       if (driverName) {
@@ -1140,9 +1141,10 @@ async function handleApi(req, res, parsedUrl) {
         {
           sql: `UPDATE queues
                 SET status = 'LOADING', started_loading_at = ?, forklift_driver = ?,
-                    customer_name = ?, pallets_returned = COALESCE(pallets_returned, 0) + ?
+                    customer_name = ?, pallets_returned = COALESCE(pallets_returned, 0) + ?,
+                    pallets_issued = ?
                 WHERE id = ?`,
-          params: [now, driverName || null, resolvedCustomer || null, returnedQty, bay.current_queue_id]
+          params: [now, driverName || null, resolvedCustomer || null, returnedQty, plannedIssuedQty, bay.current_queue_id]
         }
       ]);
 
@@ -1254,7 +1256,7 @@ async function handleApi(req, res, parsedUrl) {
           `UPDATE queues
            SET status = 'COMPLETED', completed_at = ?, customer_name = ?,
                pallets_returned = COALESCE(pallets_returned, 0) + ?,
-               pallets_issued = COALESCE(pallets_issued, 0) + ?
+               pallets_issued = ?
            WHERE id = ?`,
           [now, resolvedCustomer || null, lateReturnQty, issuedQty, queue.id]
         );
@@ -1284,6 +1286,22 @@ async function handleApi(req, res, parsedUrl) {
         { sql: `UPDATE bays SET status = 'IDLE', current_queue_id = NULL, updated_at = ? WHERE id = ?`, params: [now, bay_id] }
       ]);
 
+      broadcastEvent('UPDATE', await getCurrentSystemState());
+      return jsonResponse(200, { success: true });
+    }
+
+    // 12.1 Update Customer / Destination on a Queue (by Staff)
+    if (pathname === '/api/queue/update_customer') {
+      const { queue_id, customer_name } = data;
+      const queue = await db.get('SELECT * FROM queues WHERE id = ?', [queue_id]);
+      if (!queue) {
+        return jsonResponse(404, { error: 'ไม่พบหมายเลขคิว' });
+      }
+      const cleanCustomer = (customer_name || '').trim();
+      if (cleanCustomer) {
+        await rememberPlateCustomer(queue.plate_number || '', cleanCustomer);
+      }
+      await db.run('UPDATE queues SET customer_name = ? WHERE id = ?', [cleanCustomer || null, queue_id]);
       broadcastEvent('UPDATE', await getCurrentSystemState());
       return jsonResponse(200, { success: true });
     }
