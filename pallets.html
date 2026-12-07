@@ -333,14 +333,21 @@
         <input type="hidden" id="txType" value="RETURN">
 
         <div class="form-group">
+          <label class="form-label" id="txDateLabel">📅 วันที่ทำรายการ <span style="color: var(--danger);">*</span></label>
+          <input type="date" id="txDate" class="form-input" style="font-size: 1rem; padding: 10px 14px;" required>
+          <div class="form-hint">ค่าเริ่มต้นคือวันนี้ (สามารถเปลี่ยนเป็นวันที่ย้อนหลังได้)</div>
+        </div>
+
+        <div class="form-group">
           <label class="form-label">ลูกค้า / สายส่ง <span style="color: var(--danger);">*</span></label>
-          <input type="text" id="txCustomer" list="customerDatalist" class="form-input" placeholder="พิมพ์หรือเลือกชื่อสายส่ง" oninput="updateTxModalBalance()" required>
+          <input type="text" id="txCustomer" list="customerDatalist" class="form-input" placeholder="พิมพ์หรือเลือกชื่อสายส่ง" oninput="updateTxModalBalance(true)" required>
           <div id="txCurrentBalanceHint" style="font-size: 0.85rem; font-weight: 700; margin-top: 5px; color: #9a3412;"></div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">ทะเบียนรถที่นำมาส่ง/คืน (ถ้ามี)</label>
-          <input type="text" id="txPlate" class="form-input" placeholder="เช่น 70-1234 (ระบบจะช่วยจำสายส่งให้)">
+          <label class="form-label">ทะเบียนรถที่นำมาส่ง/คืน</label>
+          <input type="text" id="txPlate" list="plateDatalist" class="form-input" placeholder="เช่น 70-1234 (ระบบช่วยจำให้อัตโนมัติ)" oninput="onTxPlateInput(this.value)">
+          <div id="txPlateChips" style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px;"></div>
         </div>
 
         <div class="form-group">
@@ -510,6 +517,7 @@
   </div>
 
   <datalist id="customerDatalist"></datalist>
+  <datalist id="plateDatalist"></datalist>
 
   <script>
     let summaryData = null;
@@ -711,15 +719,78 @@
       }
     }
 
+    function getThailandTodayStr() {
+      const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      return now.toISOString().split('T')[0];
+    }
+
+    function normalizePlateJS(plate) {
+      return String(plate || '').replace(/[\s\-_.]+/g, '').toUpperCase();
+    }
+
+    function selectPlateChip(plate) {
+      document.getElementById('txPlate').value = plate;
+    }
+
+    function refreshPlateOptions(customerName, autoFillFirst = false) {
+      const plateDl = document.getElementById('plateDatalist');
+      const chipsEl = document.getElementById('txPlateChips');
+      const plateInput = document.getElementById('txPlate');
+      if (!summaryData) return;
+
+      const clean = (customerName || '').trim();
+      const found = clean ? summaryData.customers.find(c => c.name === clean) : null;
+
+      let candidatePlates = [];
+      if (found && found.plates && found.plates.length > 0) {
+        candidatePlates = found.plates;
+        if (autoFillFirst) {
+          plateInput.value = found.plates[0];
+        }
+        chipsEl.innerHTML = `<span style="font-size:0.78rem; color:#64748b; align-self:center;">ทะเบียนที่จำไว้:</span>` +
+          found.plates.map(p => {
+            const enc = encodeURIComponent(p);
+            return `<button type="button" onclick="selectPlateChip(decodeURIComponent('${enc}'))" style="border:1px solid #cbd5e1; background:#f8fafc; color:#1e293b; font-size:0.8rem; font-weight:700; padding:3px 9px; border-radius:999px; cursor:pointer;">🚚 ${escHtml(p)}</button>`;
+          }).join('');
+      } else {
+        chipsEl.innerHTML = '';
+        // Fallback: list all known plates across all customers
+        const allSet = new Set();
+        for (const c of summaryData.customers) {
+          for (const p of (c.plates || [])) allSet.add(p);
+        }
+        candidatePlates = Array.from(allSet);
+      }
+
+      plateDl.innerHTML = candidatePlates.map(p => `<option value="${escHtml(p)}">`).join('');
+    }
+
+    function onTxPlateInput(plateVal) {
+      if (!summaryData) return;
+      const custInput = document.getElementById('txCustomer');
+      if (custInput.value.trim()) return; // Don't overwrite already chosen customer
+      const norm = normalizePlateJS(plateVal);
+      if (!norm) return;
+      for (const c of summaryData.customers) {
+        if ((c.plates || []).some(p => normalizePlateJS(p) === norm)) {
+          custInput.value = c.name;
+          updateTxModalBalance(false);
+          break;
+        }
+      }
+    }
+
     // --- Transaction Modal ---
     function openTxModal(type, presetCustomer = '') {
       document.getElementById('txType').value = type;
+      document.getElementById('txDate').value = getThailandTodayStr();
       document.getElementById('txCustomer').value = presetCustomer || '';
       document.getElementById('txPlate').value = '';
       document.getElementById('txQty').value = '';
       document.getElementById('txNote').value = '';
 
       const titleEl = document.getElementById('txModalTitle');
+      const dateLabel = document.getElementById('txDateLabel');
       const qtyLabel = document.getElementById('txQtyLabel');
       const qtyHint = document.getElementById('txQtyHint');
       const qtyInput = document.getElementById('txQty');
@@ -727,13 +798,16 @@
 
       if (type === 'RETURN') {
         titleEl.innerText = '📥 รับคืนพาเลทไม้เช่า';
+        dateLabel.innerHTML = '📅 วันที่นำพาเลทมาคืน <span style="color:var(--danger);">*</span>';
         qtyLabel.innerHTML = 'จำนวนพาเลทที่นำมาคืน (ตัว) <span style="color:var(--danger);">*</span>';
         qtyInput.min = '1';
         qtyHint.innerText = 'ระบบจะนำไปหักลบจากยอดค้างของลูกค้าสายส่งนี้ทันที';
         submitBtn.className = 'btn btn-success';
+        submitBtn.style.background = '';
         submitBtn.innerText = '✅ ยืนยันรับคืนพาเลท';
       } else if (type === 'OUT') {
         titleEl.innerText = '📤 บันทึกจ่ายพาเลทไม้เช่าออก';
+        dateLabel.innerHTML = '📅 วันที่รับพาเลทออก <span style="color:var(--danger);">*</span>';
         qtyLabel.innerHTML = 'จำนวนพาเลทที่รับออกไป (ตัว) <span style="color:var(--danger);">*</span>';
         qtyInput.min = '1';
         qtyHint.innerText = 'ระบบจะบวกเพิ่มเข้ายอดค้างของลูกค้าสายส่งนี้ทันที';
@@ -742,6 +816,7 @@
         submitBtn.innerText = '📤 ยืนยันจ่ายพาเลทออก';
       } else {
         titleEl.innerText = '⚖️ ปรับยอดพาเลท (ชำรุด / ยกยอด / ชดเชย)';
+        dateLabel.innerHTML = '📅 วันที่ปรับยอด <span style="color:var(--danger);">*</span>';
         qtyLabel.innerHTML = 'จำนวนปรับยอด (+ เพิ่มยอดค้าง / - ลดยอดค้าง) <span style="color:var(--danger);">*</span>';
         qtyInput.removeAttribute('min');
         qtyHint.innerText = 'ใส่เลขติดลบ เช่น -2 เมื่อลูกค้าจ่ายชดเชยพาเลทชำรุดแล้ว หรือใส่ +10 เพื่อยกยอดค้างเดิมเข้าระบบ';
@@ -751,7 +826,7 @@
       }
 
       document.getElementById('txModal').style.display = 'flex';
-      updateTxModalBalance();
+      updateTxModalBalance(true);
       if (presetCustomer) {
         document.getElementById('txQty').focus();
       } else {
@@ -763,11 +838,12 @@
       document.getElementById('txModal').style.display = 'none';
     }
 
-    function updateTxModalBalance() {
+    function updateTxModalBalance(autoFillPlate = false) {
       const hint = document.getElementById('txCurrentBalanceHint');
       const name = document.getElementById('txCustomer').value.trim();
       if (!name || !summaryData) {
         hint.innerText = '';
+        refreshPlateOptions('', false);
         return;
       }
       const found = summaryData.customers.find(c => c.name === name);
@@ -776,11 +852,13 @@
       } else {
         hint.innerText = `สายส่งใหม่ (ระบบจะสร้างรายชื่อ "${name}" ให้อัตโนมัติ)`;
       }
+      refreshPlateOptions(name, autoFillPlate);
     }
 
     async function submitTransaction(e) {
       e.preventDefault();
       const tx_type = document.getElementById('txType').value;
+      const tx_date = document.getElementById('txDate').value;
       const customer_name = document.getElementById('txCustomer').value.trim();
       const plate_number = document.getElementById('txPlate').value.trim();
       const qty = parseInt(document.getElementById('txQty').value, 10);
@@ -796,7 +874,7 @@
         const res = await fetch('/api/pallets/transaction', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ customer_name, plate_number, tx_type, qty, recorded_by, note })
+          body: JSON.stringify({ customer_name, plate_number, tx_type, tx_date, qty, recorded_by, note })
         });
         const data = await res.json();
         if (!res.ok) {

@@ -318,7 +318,8 @@ async function recordPalletTransaction({
   tx_type,
   qty,
   recorded_by = '',
-  note = ''
+  note = '',
+  tx_date = ''
 }) {
   const cleanCustomer = (customer_name || '').trim();
   if (!cleanCustomer) {
@@ -346,7 +347,15 @@ async function recordPalletTransaction({
   const cleanPlate = (plate_number || '').trim();
   const cleanBy = (recorded_by || '').trim();
   const cleanNote = (note || '').trim();
-  const now = getNowString();
+  const nowParts = getBangkokDateParts();
+  let txTimestamp = nowParts.dateTime;
+  const rawDate = (tx_date || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    txTimestamp = `${rawDate} ${nowParts.time}`;
+  } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(rawDate)) {
+    const normalized = rawDate.replace('T', ' ');
+    txTimestamp = normalized.length === 16 ? `${normalized}:00` : normalized;
+  }
 
   await rememberPlateCustomer(cleanPlate, cleanCustomer);
 
@@ -365,7 +374,7 @@ async function recordPalletTransaction({
       Math.abs(signedQty),
       cleanBy || null,
       cleanNote || null,
-      now
+      txTimestamp
     ]
   );
 
@@ -380,7 +389,7 @@ async function recordPalletTransaction({
       event: 'TRANSACTION',
       transaction: {
         id: info.lastInsertRowid,
-        created_at: now,
+        created_at: txTimestamp,
         customer_name: cleanCustomer,
         plate_number: cleanPlate || '-',
         queue_number: (queue_number || '').trim() || '-',
@@ -402,7 +411,7 @@ async function recordPalletTransaction({
     tx_type,
     qty: signedQty,
     customer_balance: newBalance,
-    created_at: now
+    created_at: txTimestamp
   };
 }
 
@@ -432,7 +441,7 @@ async function getPalletSummaryData() {
       WHERE substr(created_at, 1, 10) = ?
       GROUP BY tx_type
     `, [today]),
-    db.all('SELECT * FROM pallet_transactions ORDER BY id DESC LIMIT 120'),
+    db.all('SELECT * FROM pallet_transactions ORDER BY created_at DESC, id DESC LIMIT 120'),
     getSheetsConfig()
   ]);
 
@@ -876,7 +885,7 @@ async function handleApi(req, res, parsedUrl) {
 
       if (customer) {
         const rowsAsc = await db.all(
-          'SELECT * FROM pallet_transactions WHERE customer_name = ? ORDER BY id ASC',
+          'SELECT * FROM pallet_transactions WHERE customer_name = ? ORDER BY created_at ASC, id ASC',
           [customer]
         );
         let running = 0;
@@ -1384,7 +1393,8 @@ async function handleApi(req, res, parsedUrl) {
         tx_type: data.tx_type,
         qty: data.qty,
         recorded_by: data.recorded_by,
-        note: data.note
+        note: data.note,
+        tx_date: data.tx_date || ''
       });
 
       broadcastEvent('UPDATE', await getCurrentSystemState());
