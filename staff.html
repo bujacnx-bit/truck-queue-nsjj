@@ -280,7 +280,7 @@
         <div id="completeBalancePreview" style="background: #fff7ed; border: 1px solid #fdba74; border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; font-weight: 700; color: #9a3412; margin-bottom: 14px;"></div>
         <div style="display: flex; gap: 8px;">
           <button type="button" class="btn" style="background: #e2e8f0; color: #334155;" onclick="closeCompleteModal()">ยกเลิก</button>
-          <button type="submit" class="btn btn-success">✅ ยืนยันปล่อยรถ</button>
+          <button type="submit" id="btnConfirmComplete" class="btn btn-success">✅ ยืนยันปล่อยรถ</button>
         </div>
       </form>
     </div>
@@ -688,7 +688,10 @@
       }
     }
 
+    const busyBays = new Set();
+
     async function startLoading(bayId) {
+      if (busyBays.has(bayId)) return;
       const forkliftEl = document.getElementById(`forkliftInput_${bayId}`);
       const customerEl = document.getElementById(`customerInput_${bayId}`);
       const issueEl = document.getElementById(`startIssuePalletInput_${bayId}`);
@@ -705,6 +708,7 @@
         return;
       }
 
+      busyBays.add(bayId);
       try {
         const res = await fetch('/api/bay/start', {
           method: 'POST',
@@ -725,6 +729,8 @@
         delete bayDrafts[bayId];
       } catch (e) {
         alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+      } finally {
+        busyBays.delete(bayId);
       }
     }
 
@@ -804,8 +810,11 @@
       box.innerHTML = `🪵 สรุปยอดสายส่ง <strong>${escHtml(cust)}</strong>: ค้างเดิม ${prevBal} ตัว ${issued > 0 ? `+ ออก ${issued}` : ''} ${lateRet > 0 ? `- คืนเพิ่ม ${lateRet}` : ''} = <strong>คงค้างใหม่ ${nextBal} ตัว</strong>`;
     }
 
+    let isCompletingBay = false;
+
     async function submitCompleteBay(e) {
       e.preventDefault();
+      if (isCompletingBay) return;
       const bayId = parseInt(document.getElementById('completeBayId').value, 10);
       const customerName = document.getElementById('completeCustomer').value.trim();
       const palletsIssued = Math.max(0, parseInt(document.getElementById('completeIssued').value || '0', 10) || 0);
@@ -816,6 +825,13 @@
         alert('กรุณาระบุชื่อ "ลูกค้า / สายส่ง" ก่อนบันทึกยอดพาเลทไม้เช่า');
         document.getElementById('completeCustomer').focus();
         return;
+      }
+
+      isCompletingBay = true;
+      const btn = document.getElementById('btnConfirmComplete');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = '⏳ กำลังบันทึก...';
       }
 
       try {
@@ -839,6 +855,12 @@
         delete bayDrafts[bayId];
       } catch (err) {
         alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+      } finally {
+        isCompletingBay = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerText = '✅ ยืนยันปล่อยรถ';
+        }
       }
     }
 

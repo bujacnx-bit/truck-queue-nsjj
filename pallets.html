@@ -855,8 +855,11 @@
       refreshPlateOptions(name, autoFillPlate);
     }
 
+    let isSubmittingTx = false;
+
     async function submitTransaction(e) {
       e.preventDefault();
+      if (isSubmittingTx) return;
       const tx_type = document.getElementById('txType').value;
       const tx_date = document.getElementById('txDate').value;
       const customer_name = document.getElementById('txCustomer').value.trim();
@@ -868,6 +871,14 @@
       if (!customer_name || !qty) {
         alert('กรุณากรอกชื่อสายส่งและจำนวนพาเลทให้ครบถ้วน');
         return;
+      }
+
+      isSubmittingTx = true;
+      const submitBtn = document.getElementById('txSubmitBtn');
+      const prevText = submitBtn ? submitBtn.innerText : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = '⏳ กำลังบันทึก...';
       }
 
       try {
@@ -885,6 +896,12 @@
         await loadSummary();
       } catch (err) {
         alert('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
+      } finally {
+        isSubmittingTx = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = prevText;
+        }
       }
     }
 

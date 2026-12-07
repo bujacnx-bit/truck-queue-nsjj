@@ -418,7 +418,7 @@ async function recordPalletTransaction({
 async function getPalletSummaryData() {
   const today = getTodayString();
 
-  const [customerRows, txAggRows, plateMapRows, todayRows, recentTransactions, sheetsConfig] = await Promise.all([
+  const [customerRows, txAggRows, plateMapRows, txPlateRows, todayRows, recentTransactions, sheetsConfig] = await Promise.all([
     db.all('SELECT * FROM customers ORDER BY name ASC'),
     db.all(`
       SELECT
@@ -436,6 +436,13 @@ async function getPalletSummaryData() {
     `),
     db.all('SELECT plate_display, customer_name FROM plate_customer_map ORDER BY updated_at DESC'),
     db.all(`
+      SELECT customer_name, plate_number, MAX(created_at) as last_used
+      FROM pallet_transactions
+      WHERE plate_number IS NOT NULL AND plate_number != ''
+      GROUP BY customer_name, plate_number
+      ORDER BY last_used DESC
+    `),
+    db.all(`
       SELECT tx_type, COALESCE(SUM(abs_qty), 0) as total_qty
       FROM pallet_transactions
       WHERE substr(created_at, 1, 10) = ?
@@ -446,9 +453,18 @@ async function getPalletSummaryData() {
   ]);
 
   const platesByCustomer = {};
+  const addPlateForCustomer = (cust, plate) => {
+    if (!cust || !plate) return;
+    if (!platesByCustomer[cust]) platesByCustomer[cust] = [];
+    if (!platesByCustomer[cust].includes(plate)) {
+      platesByCustomer[cust].push(plate);
+    }
+  };
+  for (const tp of txPlateRows) {
+    addPlateForCustomer(tp.customer_name, tp.plate_number);
+  }
   for (const pm of plateMapRows) {
-    if (!platesByCustomer[pm.customer_name]) platesByCustomer[pm.customer_name] = [];
-    platesByCustomer[pm.customer_name].push(pm.plate_display);
+    addPlateForCustomer(pm.customer_name, pm.plate_display);
   }
 
   const aggMap = {};
@@ -1142,20 +1158,23 @@ async function handleApi(req, res, parsedUrl) {
       }
 
       const now = getNowString();
-      await db.batch([
-        {
-          sql: `UPDATE bays SET status = 'LOADING', updated_at = ? WHERE id = ?`,
-          params: [now, bay_id]
-        },
-        {
-          sql: `UPDATE queues
-                SET status = 'LOADING', started_loading_at = ?, forklift_driver = ?,
-                    customer_name = ?, pallets_returned = COALESCE(pallets_returned, 0) + ?,
-                    pallets_issued = ?
-                WHERE id = ?`,
-          params: [now, driverName || null, resolvedCustomer || null, returnedQty, plannedIssuedQty, bay.current_queue_id]
-        }
-      ]);
+      // Atomic guard: prevent duplicate clicks while transitioning CALLED -> LOADING
+      const claim = await db.run(
+        `UPDATE bays SET status = 'LOADING', updated_at = ? WHERE id = ? AND status = 'CALLED' AND current_queue_id = ?`,
+        [now, bay_id, bay.current_queue_id]
+      );
+      if (claim.changes === 0) {
+        return jsonResponse(200, { success: true, duplicateIgnored: true });
+      }
+
+      await db.run(
+        `UPDATE queues
+         SET status = 'LOADING', started_loading_at = ?, forklift_driver = ?,
+             customer_name = ?, pallets_returned = COALESCE(pallets_returned, 0) + ?,
+             pallets_issued = ?
+         WHERE id = ?`,
+        [now, driverName || null, resolvedCustomer || null, returnedQty, plannedIssuedQty, bay.current_queue_id]
+      );
 
       if (returnedQty > 0) {
         await recordPalletTransaction({
@@ -1230,6 +1249,22 @@ async function handleApi(req, res, parsedUrl) {
 
       const now = getNowString();
 
+      // Atomic guard: claim bay completion FIRST so double-clicks can NEVER create duplicate pallet records
+      if (bay.current_queue_id) {
+        const claim = await db.run(
+          `UPDATE bays SET status = 'IDLE', current_queue_id = NULL, updated_at = ? WHERE id = ? AND current_queue_id = ?`,
+          [now, bay_id, bay.current_queue_id]
+        );
+        if (claim.changes === 0) {
+          return jsonResponse(200, { success: true, duplicateIgnored: true });
+        }
+      } else {
+        await db.run(
+          `UPDATE bays SET status = 'IDLE', current_queue_id = NULL, updated_at = ? WHERE id = ?`,
+          [now, bay_id]
+        );
+      }
+
       if (queue) {
         if (resolvedCustomer) {
           await rememberPlateCustomer(queue.plate_number || '', resolvedCustomer);
@@ -1249,16 +1284,22 @@ async function handleApi(req, res, parsedUrl) {
         }
 
         if (issuedQty > 0) {
-          await recordPalletTransaction({
-            customer_name: resolvedCustomer,
-            plate_number: queue.plate_number || '',
-            queue_id: queue.id,
-            queue_number: queue.queue_number || '',
-            tx_type: 'OUT',
-            qty: issuedQty,
-            recorded_by: queue.forklift_driver || 'เจ้าหน้าที่คลัง',
-            note: (pallet_note || '').trim() || `ขึ้นสินค้ารอบคิว ${queue.queue_number} (${bay.name})`
-          });
+          const existingOut = await db.get(
+            "SELECT id FROM pallet_transactions WHERE queue_id = ? AND tx_type = 'OUT' LIMIT 1",
+            [queue.id]
+          );
+          if (!existingOut) {
+            await recordPalletTransaction({
+              customer_name: resolvedCustomer,
+              plate_number: queue.plate_number || '',
+              queue_id: queue.id,
+              queue_number: queue.queue_number || '',
+              tx_type: 'OUT',
+              qty: issuedQty,
+              recorded_by: queue.forklift_driver || 'เจ้าหน้าที่คลัง',
+              note: (pallet_note || '').trim() || `ขึ้นสินค้ารอบคิว ${queue.queue_number} (${bay.name})`
+            });
+          }
         }
 
         await db.run(
@@ -1270,11 +1311,6 @@ async function handleApi(req, res, parsedUrl) {
           [now, resolvedCustomer || null, lateReturnQty, issuedQty, queue.id]
         );
       }
-
-      await db.run(
-        `UPDATE bays SET status = 'IDLE', current_queue_id = NULL, updated_at = ? WHERE id = ?`,
-        [now, bay_id]
-      );
 
       broadcastEvent('UPDATE', await getCurrentSystemState());
       broadcastEvent('PALLET_UPDATE', { updated: true });
@@ -1385,6 +1421,26 @@ async function handleApi(req, res, parsedUrl) {
 
     // 15. Manual Pallet Transaction (OUT / RETURN / ADJUST)
     if (pathname === '/api/pallets/transaction') {
+      // Guard against rapid double-click within 5 seconds with identical payload
+      const recentDup = await db.get(
+        `SELECT id, created_at FROM pallet_transactions
+         WHERE customer_name = ? AND tx_type = ? AND abs_qty = ? AND COALESCE(plate_number, '') = ?
+         ORDER BY id DESC LIMIT 1`,
+        [
+          (data.customer_name || '').trim(),
+          data.tx_type || '',
+          Math.abs(parseInt(data.qty || 0, 10) || 0),
+          (data.plate_number || '').trim()
+        ]
+      );
+      if (recentDup && recentDup.created_at) {
+        const lastDt = parseSqliteDate(recentDup.created_at);
+        const nowDt = parseSqliteDate(getNowString());
+        if (lastDt && nowDt && Math.abs(nowDt.getTime() - lastDt.getTime()) <= 5000) {
+          return jsonResponse(200, { success: true, duplicateIgnored: true });
+        }
+      }
+
       const result = await recordPalletTransaction({
         customer_name: data.customer_name,
         plate_number: data.plate_number,
