@@ -108,6 +108,9 @@
 
       <div class="nav-links" style="flex-wrap: wrap;">
         <a href="/pallets" class="nav-btn" style="background: #fef3c7; color: #92400e; font-weight: 700; border: 1px solid #fcd34d;">🪵 คุมพาเลท</a>
+        <button class="nav-btn" onclick="openMasterModal()" style="border: 1px solid #cbd5e1; cursor: pointer; background: #ffffff; color: #334155;">
+          ⚙️ จัดการรายชื่อ
+        </button>
         <a href="/report" class="nav-btn" target="_blank" style="background: #ecfdf5; color: #047857; font-weight: 700;">📊 รายงานประวัติ</a>
         <a href="/tv" class="nav-btn" target="_blank">📺 จอ TV</a>
         <a href="/qr" class="nav-btn" target="_blank">🖨️ QR Code</a>
@@ -221,8 +224,8 @@
           <input type="text" id="manualPlate" class="form-input" placeholder="เช่น 1กข-1234" oninput="autoFillManualCustomer(this.value)" required>
         </div>
         <div class="form-group">
-          <label class="form-label">ลูกค้า / สายส่ง (สำหรับคุมพาเลท)</label>
-          <input type="text" id="manualCustomer" list="customerDatalist" class="form-input" placeholder="พิมพ์หรือเลือกชื่อสายส่ง">
+          <label class="form-label">จุดส่ง / ลูกค้าสายส่ง (สำหรับคุมพาเลท)</label>
+          <select id="manualCustomer" class="form-input" style="font-size: 1rem;" onchange="handleDropdownAddNew(this, 'customer')"></select>
         </div>
         <div class="form-group">
           <label class="form-label">ประเภทรถ *</label>
@@ -260,8 +263,8 @@
       <form onsubmit="submitCompleteBay(event)">
         <input type="hidden" id="completeBayId">
         <div class="form-group" style="margin-bottom: 12px;">
-          <label class="form-label">🏢 ลูกค้า / สายส่ง</label>
-          <input type="text" id="completeCustomer" list="customerDatalist" class="form-input compact-input" placeholder="ระบุสายส่ง (จำเป็นหากมีพาเลท)" oninput="updateCompletePreview()">
+          <label class="form-label">🏢 จุดส่ง / ลูกค้าสายส่ง</label>
+          <select id="completeCustomer" class="form-input compact-input" onchange="handleDropdownAddNew(this, 'customer', updateCompletePreview)"></select>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
           <div>
@@ -283,6 +286,46 @@
           <button type="submit" id="btnConfirmComplete" class="btn btn-success">✅ ยืนยันปล่อยรถ</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Dropdown Picker (Edit Queue/Bay Customer or Forklift) -->
+  <div id="quickPickModal" class="modal-overlay">
+    <div class="mobile-card" style="width: 100%; max-width: 420px; margin: 0 16px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 id="quickPickTitle" style="font-size: 1.15rem; font-weight: 800;">เลือกข้อมูล</h3>
+        <button onclick="closeQuickPickModal()" style="border:none; background:none; font-size: 1.5rem; cursor:pointer;">&times;</button>
+      </div>
+      <form onsubmit="submitQuickPick(event)">
+        <div class="form-group">
+          <label class="form-label" id="quickPickLabel">เลือกรายการ:</label>
+          <select id="quickPickSelect" class="form-input" style="font-size: 1rem;" onchange="handleQuickPickAddNew(this)"></select>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 14px;">
+          <button type="button" class="btn" style="background: #e2e8f0; color: #334155;" onclick="closeQuickPickModal()">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Master Dropdown Manager (จุดส่ง / คนขับโฟล์คลิฟต์ / คนรับคืน) -->
+  <div id="masterModal" class="modal-overlay">
+    <div class="mobile-card" style="width: 100%; max-width: 520px; margin: 0 16px; max-height: 88vh; overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="font-size: 1.2rem; font-weight: 800;">⚙️ จัดการรายชื่อ Dropdown</h3>
+        <button onclick="closeMasterModal()" style="border:none; background:none; font-size: 1.5rem; cursor:pointer;">&times;</button>
+      </div>
+      <div style="display: flex; gap: 6px; margin-bottom: 14px;">
+        <button id="mTab_customer" class="btn btn-sm" style="flex:1; background: var(--primary); color:#fff;" onclick="switchMasterTab('customer')">🏢 จุดส่ง</button>
+        <button id="mTab_forklift" class="btn btn-sm" style="flex:1; background: #f1f5f9; color:#475569;" onclick="switchMasterTab('forklift')">🚜 คนขับโฟล์คลิฟต์</button>
+        <button id="mTab_receiver" class="btn btn-sm" style="flex:1; background: #f1f5f9; color:#475569;" onclick="switchMasterTab('receiver')">👤 คนรับคืน</button>
+      </div>
+      <form onsubmit="addMasterItem(event)" style="display: flex; gap: 8px; margin-bottom: 14px;">
+        <input type="text" id="masterNewInput" class="form-input compact-input" placeholder="พิมพ์ชื่อใหม่ที่ต้องการเพิ่ม..." required>
+        <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap; padding: 8px 14px;">➕ เพิ่ม</button>
+      </form>
+      <div id="masterListContainer" style="max-height: 340px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px;"></div>
     </div>
   </div>
 
@@ -308,6 +351,67 @@
 
     function normalizePlateJS(plate) {
       return String(plate || '').replace(/[\s\-_.]+/g, '').toUpperCase();
+    }
+
+    function buildDropdownOptions(items, selectedVal, placeholder, addNewLabel) {
+      const list = Array.isArray(items) ? [...items] : [];
+      const cleanSel = (selectedVal || '').trim();
+      if (cleanSel && !list.includes(cleanSel)) {
+        list.unshift(cleanSel);
+      }
+      let html = `<option value="">${escHtml(placeholder)}</option>`;
+      html += list.map(v => `<option value="${escHtml(v)}" ${v === cleanSel ? 'selected' : ''}>${escHtml(v)}</option>`).join('');
+      if (addNewLabel) {
+        html += `<option value="__ADD_NEW__">${escHtml(addNewLabel)}</option>`;
+      }
+      return html;
+    }
+
+    async function handleDropdownAddNew(selectEl, listType, afterCallback) {
+      if (selectEl.value === '__ADD_NEW__') {
+        const label = listType === 'customer' ? 'จุดส่ง / ลูกค้าสายส่ง' : (listType === 'forklift' ? 'ชื่อคนขับรถโฟล์คลิฟต์' : 'ชื่อคนรับคืนพาเลท');
+        const newName = prompt(`เพิ่ม${label}ใหม่:`);
+        if (!newName || !newName.trim()) {
+          selectEl.value = '';
+          if (afterCallback) afterCallback();
+          return;
+        }
+        const clean = newName.trim();
+        try {
+          const res = await fetch('/api/master/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ list_type: listType, name: clean })
+          });
+          if (res.ok) {
+            if (listType === 'customer' && systemState && !systemState.customers.includes(clean)) {
+              systemState.customers.push(clean);
+              systemState.customers.sort();
+            } else if (listType === 'forklift' && systemState && !systemState.forkliftDrivers.includes(clean)) {
+              systemState.forkliftDrivers.push(clean);
+              systemState.forkliftDrivers.sort();
+            } else if (listType === 'receiver' && systemState && systemState.returnReceivers && !systemState.returnReceivers.includes(clean)) {
+              systemState.returnReceivers.push(clean);
+              systemState.returnReceivers.sort();
+            }
+            const opt = document.createElement('option');
+            opt.value = clean;
+            opt.text = clean;
+            selectEl.insertBefore(opt, selectEl.lastElementChild);
+            selectEl.value = clean;
+          }
+        } catch (e) {
+          alert('เพิ่มรายชื่อไม่สำเร็จ');
+          selectEl.value = '';
+        }
+      }
+      if (afterCallback) afterCallback();
+    }
+
+    async function onBayDropdownChange(bayId, field, selectEl, listType) {
+      await handleDropdownAddNew(selectEl, listType, () => {
+        saveDraft(bayId, field, selectEl.value);
+      });
     }
 
     function saveDraft(bayId, field, value) {
@@ -388,7 +492,7 @@
       // Render Waiting Queues
       renderQueueList();
 
-      // Update Datalists
+      // Update Datalists & Master Modal if open
       const forkliftDl = document.getElementById('forkliftDatalist');
       if (forkliftDl && systemState.forkliftDrivers) {
         forkliftDl.innerHTML = systemState.forkliftDrivers.map(d => `<option value="${escHtml(d)}">`).join('');
@@ -396,6 +500,9 @@
       const customerDl = document.getElementById('customerDatalist');
       if (customerDl && systemState.customers) {
         customerDl.innerHTML = systemState.customers.map(c => `<option value="${escHtml(c)}">`).join('');
+      }
+      if (document.getElementById('masterModal').style.display === 'flex') {
+        renderMasterList();
       }
     }
 
@@ -480,11 +587,11 @@
           <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
             <div class="pallet-box">
               <div style="margin-bottom: 6px;">
-                <label style="font-size: 0.78rem; font-weight: 700; color: #92400e; display: block; margin-bottom: 2px;">🏢 ลูกค้า / สายส่ง (คุมพาเลท):</label>
-                <input type="text" id="customerInput_${bay.id}" list="customerDatalist" class="form-input compact-input"
-                  value="${escHtml(resolvedCustomer)}"
-                  oninput="saveDraft(${bay.id}, 'customer', this.value)"
-                  placeholder="พิมพ์หรือเลือกสายส่ง">
+                <label style="font-size: 0.78rem; font-weight: 700; color: #92400e; display: block; margin-bottom: 2px;">🏢 จุดส่ง / ลูกค้าสายส่ง (คุมพาเลท):</label>
+                <select id="customerInput_${bay.id}" class="form-input compact-input"
+                  onchange="onBayDropdownChange(${bay.id}, 'customer', this, 'customer')">
+                  ${buildDropdownOptions(systemState.customers, resolvedCustomer, '-- เลือกจุดส่ง / สายส่ง --', '➕ เพิ่มจุดส่งใหม่...')}
+                </select>
               </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
                 <div>
@@ -505,11 +612,11 @@
             </div>
 
             <div>
-              <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block; margin-bottom: 2px;">🚜 พนักงานโฟล์คลิฟต์:</label>
-              <input type="text" id="forkliftInput_${bay.id}" list="forkliftDatalist" class="form-input compact-input"
-                value="${escHtml(draftForklift)}"
-                oninput="saveDraft(${bay.id}, 'forklift', this.value)"
-                placeholder="พิมพ์หรือเลือกชื่อพนักงาน">
+              <label style="font-size: 0.78rem; font-weight: 700; color: #475569; display: block; margin-bottom: 2px;">🚜 ชื่อคนขับรถโฟล์คลิฟต์:</label>
+              <select id="forkliftInput_${bay.id}" class="form-input compact-input"
+                onchange="onBayDropdownChange(${bay.id}, 'forklift', this, 'forklift')">
+                ${buildDropdownOptions(systemState.forkliftDrivers, draftForklift, '-- เลือกคนขับโฟล์คลิฟต์ --', '➕ เพิ่มชื่อคนขับใหม่...')}
+              </select>
             </div>
 
             <div style="display: flex; gap: 6px;">
@@ -534,11 +641,11 @@
             <div class="pallet-box-green">
               ${!bay.customer_name ? `
                 <div style="margin-bottom: 6px;">
-                  <label style="font-size: 0.78rem; font-weight: 700; color: #166534; display: block; margin-bottom: 2px;">🏢 ลูกค้า / สายส่ง:</label>
-                  <input type="text" id="customerInput_${bay.id}" list="customerDatalist" class="form-input compact-input"
-                    value="${escHtml(resolvedCustomer)}"
-                    oninput="saveDraft(${bay.id}, 'customer', this.value)"
-                    placeholder="พิมพ์หรือเลือกสายส่ง">
+                  <label style="font-size: 0.78rem; font-weight: 700; color: #166534; display: block; margin-bottom: 2px;">🏢 จุดส่ง / ลูกค้าสายส่ง:</label>
+                  <select id="customerInput_${bay.id}" class="form-input compact-input"
+                    onchange="onBayDropdownChange(${bay.id}, 'customer', this, 'customer')">
+                    ${buildDropdownOptions(systemState.customers, resolvedCustomer, '-- เลือกจุดส่ง / สายส่ง --', '➕ เพิ่มจุดส่งใหม่...')}
+                  </select>
                 </div>
               ` : ''}
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
@@ -734,32 +841,79 @@
       }
     }
 
-    async function editForkliftDriver(bayId, currentName) {
-      const newName = prompt('แก้ไขชื่อพนักงานโฟล์คลิฟต์:', currentName || '');
-      if (newName === null) return;
+    let quickPickContext = null;
+
+    function openQuickPick(ctx) {
+      quickPickContext = ctx;
+      document.getElementById('quickPickTitle').innerText = ctx.title;
+      document.getElementById('quickPickLabel').innerText = ctx.label;
+      const items = ctx.listType === 'customer' ? (systemState?.customers || []) : (systemState?.forkliftDrivers || []);
+      const ph = ctx.listType === 'customer' ? '-- เลือกจุดส่ง / สายส่ง --' : '-- เลือกคนขับโฟล์คลิฟต์ --';
+      const addLbl = ctx.listType === 'customer' ? '➕ เพิ่มจุดส่งใหม่...' : '➕ เพิ่มชื่อคนขับใหม่...';
+      document.getElementById('quickPickSelect').innerHTML = buildDropdownOptions(items, ctx.currentValue, ph, addLbl);
+      document.getElementById('quickPickModal').style.display = 'flex';
+    }
+
+    function closeQuickPickModal() {
+      document.getElementById('quickPickModal').style.display = 'none';
+      quickPickContext = null;
+    }
+
+    function handleQuickPickAddNew(selectEl) {
+      if (!quickPickContext) return;
+      handleDropdownAddNew(selectEl, quickPickContext.listType);
+    }
+
+    async function submitQuickPick(e) {
+      e.preventDefault();
+      if (!quickPickContext) return;
+      const val = document.getElementById('quickPickSelect').value.trim();
       try {
-        await fetch('/api/bay/update_driver', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bay_id: bayId, forklift_driver: newName.trim() })
-        });
-      } catch (e) {
-        alert('เกิดข้อผิดพลาดในการอัปเดตชื่อพนักงาน');
+        if (quickPickContext.mode === 'queueCustomer') {
+          await fetch('/api/queue/update_customer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ queue_id: quickPickContext.id, customer_name: val })
+          });
+        } else if (quickPickContext.mode === 'bayCustomer') {
+          await fetch('/api/bay/update_driver', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bay_id: quickPickContext.id, customer_name: val })
+          });
+        } else if (quickPickContext.mode === 'bayForklift') {
+          await fetch('/api/bay/update_driver', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bay_id: quickPickContext.id, forklift_driver: val })
+          });
+        }
+        closeQuickPickModal();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาดในการบันทึก');
       }
     }
 
-    async function editBayCustomer(bayId, currentName) {
-      const newName = prompt('แก้ไขชื่อลูกค้า / สายส่ง:', currentName || '');
-      if (newName === null) return;
-      try {
-        await fetch('/api/bay/update_driver', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bay_id: bayId, customer_name: newName.trim() })
-        });
-      } catch (e) {
-        alert('เกิดข้อผิดพลาดในการอัปเดตชื่อสายส่ง');
-      }
+    function editForkliftDriver(bayId, currentName) {
+      openQuickPick({
+        mode: 'bayForklift',
+        id: bayId,
+        listType: 'forklift',
+        currentValue: currentName,
+        title: '🚜 เปลี่ยนคนขับรถโฟล์คลิฟต์',
+        label: 'เลือกชื่อคนขับรถโฟล์คลิฟต์:'
+      });
+    }
+
+    function editBayCustomer(bayId, currentName) {
+      openQuickPick({
+        mode: 'bayCustomer',
+        id: bayId,
+        listType: 'customer',
+        currentValue: currentName,
+        title: '🏢 เปลี่ยนจุดส่ง / สายส่ง',
+        label: 'เลือกจุดส่ง / ลูกค้าสายส่ง:'
+      });
     }
 
     function completeBay(bayId) {
@@ -775,7 +929,12 @@
       const lateReturned = lateReturnEl ? Math.max(0, parseInt(lateReturnEl.value || '0', 10) || 0) : 0;
 
       document.getElementById('completeBayId').value = bayId;
-      document.getElementById('completeCustomer').value = customerName;
+      document.getElementById('completeCustomer').innerHTML = buildDropdownOptions(
+        systemState.customers || [],
+        customerName,
+        '-- เลือกจุดส่ง / สายส่ง --',
+        '➕ เพิ่มจุดส่งใหม่...'
+      );
       document.getElementById('completeIssued').value = palletsIssued;
       document.getElementById('completeLateReturn').value = lateReturned;
       document.getElementById('completeNote').value = '';
@@ -890,17 +1049,101 @@
       }
     }
 
-    async function editQueueCustomer(queueId, currentName) {
-      const newName = prompt('ระบุชื่อลูกค้า / สายส่งปลายทาง:', currentName || '');
-      if (newName === null) return;
+    function editQueueCustomer(queueId, currentName) {
+      openQuickPick({
+        mode: 'queueCustomer',
+        id: queueId,
+        listType: 'customer',
+        currentValue: currentName,
+        title: '🏢 ระบุจุดส่ง / ลูกค้าสายส่ง',
+        label: 'เลือกจุดส่ง / ลูกค้าสายส่ง:'
+      });
+    }
+
+    // Master Dropdown Manager
+    let activeMasterTab = 'customer';
+
+    function openMasterModal() {
+      document.getElementById('masterModal').style.display = 'flex';
+      switchMasterTab(activeMasterTab);
+    }
+
+    function closeMasterModal() {
+      document.getElementById('masterModal').style.display = 'none';
+    }
+
+    function switchMasterTab(tab) {
+      activeMasterTab = tab;
+      ['customer', 'forklift', 'receiver'].forEach(t => {
+        const btn = document.getElementById(`mTab_${t}`);
+        btn.style.background = t === tab ? 'var(--primary)' : '#f1f5f9';
+        btn.style.color = t === tab ? '#ffffff' : '#475569';
+      });
+      const phMap = {
+        customer: 'พิมพ์ชื่อจุดส่ง / สายส่งใหม่ เช่น แมคโครแม่สอด...',
+        forklift: 'พิมพ์ชื่อคนขับโฟล์คลิฟต์ใหม่...',
+        receiver: 'พิมพ์ชื่อคนรับคืนพาเลทใหม่...'
+      };
+      document.getElementById('masterNewInput').placeholder = phMap[tab];
+      renderMasterList();
+    }
+
+    function renderMasterList() {
+      const box = document.getElementById('masterListContainer');
+      if (!systemState) return;
+      const list = activeMasterTab === 'customer'
+        ? (systemState.customers || [])
+        : (activeMasterTab === 'forklift' ? (systemState.forkliftDrivers || []) : (systemState.returnReceivers || []));
+
+      if (list.length === 0) {
+        box.innerHTML = '<div style="padding: 24px; text-align:center; color:#94a3b8; font-size:0.9rem;">ยังไม่มีรายชื่อ — พิมพ์เพิ่มด้านบนได้เลยครับ</div>';
+        return;
+      }
+
+      box.innerHTML = list.map(name => {
+        const enc = encodeURIComponent(name);
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding: 10px 14px; border-bottom: 1px solid #f1f5f9;">
+            <span style="font-weight: 700; color: #1e293b;">${escHtml(name)}</span>
+            <button class="btn btn-danger-outline btn-sm" style="padding: 3px 9px; font-size: 0.78rem;" onclick="deleteMasterItem(decodeURIComponent('${enc}'))">ลบ</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function addMasterItem(e) {
+      e.preventDefault();
+      const input = document.getElementById('masterNewInput');
+      const name = input.value.trim();
+      if (!name) return;
       try {
-        await fetch('/api/queue/update_customer', {
+        const res = await fetch('/api/master/add', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ queue_id: queueId, customer_name: newName.trim() })
+          body: JSON.stringify({ list_type: activeMasterTab, name })
         });
-      } catch (e) {
-        alert('เกิดข้อผิดพลาดในการบันทึกชื่อสายส่ง');
+        const d = await res.json();
+        if (!res.ok) { alert(d.error || 'เพิ่มไม่สำเร็จ'); return; }
+        input.value = '';
+        await fetchState();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+      }
+    }
+
+    async function deleteMasterItem(name) {
+      if (!confirm(`ยืนยันลบ "${name}" ออกจากรายการ Dropdown?`)) return;
+      try {
+        const res = await fetch('/api/master/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ list_type: activeMasterTab, name })
+        });
+        const d = await res.json();
+        if (!res.ok) { alert(d.error || 'ลบไม่สำเร็จ'); return; }
+        await fetchState();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาด');
       }
     }
 
@@ -931,6 +1174,12 @@
 
     // Modal Add
     function openManualModal() {
+      document.getElementById('manualCustomer').innerHTML = buildDropdownOptions(
+        systemState?.customers || [],
+        '',
+        '-- เลือกจุดส่ง / สายส่ง (ถ้ามี) --',
+        '➕ เพิ่มจุดส่งใหม่...'
+      );
       document.getElementById('manualModal').style.display = 'flex';
       document.getElementById('manualPlate').focus();
     }
@@ -945,7 +1194,12 @@
       if (!systemState || !systemState.plateCustomerMap) return;
       const mapped = systemState.plateCustomerMap[normalizePlateJS(plateVal)];
       if (mapped) {
-        document.getElementById('manualCustomer').value = mapped;
+        document.getElementById('manualCustomer').innerHTML = buildDropdownOptions(
+          systemState.customers || [],
+          mapped,
+          '-- เลือกจุดส่ง / สายส่ง (ถ้ามี) --',
+          '➕ เพิ่มจุดส่งใหม่...'
+        );
       }
     }
     async function handleManualAdd(e) {

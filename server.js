@@ -124,6 +124,10 @@ async function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT UNIQUE NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS return_receivers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL
+    )`,
     `CREATE TABLE IF NOT EXISTS daily_counter (
       date_str TEXT PRIMARY KEY,
       zone1_count INTEGER DEFAULT 0,
@@ -398,6 +402,12 @@ async function recordPalletTransaction({
       params: [plateNorm, cleanPlate, cleanCustomer, nowStr]
     });
   }
+  if (cleanBy) {
+    batchStmts.push({
+      sql: 'INSERT OR IGNORE INTO return_receivers (name) VALUES (?)',
+      params: [cleanBy]
+    });
+  }
   batchStmts.push({
     sql: `INSERT INTO pallet_transactions (
             customer_name, plate_number, queue_number, queue_id,
@@ -470,7 +480,7 @@ async function getPalletSummaryData(forceRefresh = false) {
   }
 
   // Execute ALL summary queries in ONE single HTTP round-trip!
-  const [customerRows, txAggRows, plateMapRows, txPlateRows, todayRows, recentTransactions, settingRows] = await db.queryMany([
+  const [customerRows, txAggRows, plateMapRows, txPlateRows, todayRows, recentTransactions, settingRows, forkliftRows, receiverRows] = await db.queryMany([
     { sql: 'SELECT * FROM customers ORDER BY name ASC' },
     {
       sql: `
@@ -508,7 +518,9 @@ async function getPalletSummaryData(forceRefresh = false) {
       params: [today]
     },
     { sql: 'SELECT * FROM pallet_transactions ORDER BY created_at DESC, id DESC LIMIT 120' },
-    { sql: 'SELECT key, value FROM app_settings' }
+    { sql: 'SELECT key, value FROM app_settings' },
+    { sql: 'SELECT name FROM forklift_drivers ORDER BY name ASC' },
+    { sql: 'SELECT name FROM return_receivers ORDER BY name ASC' }
   ]);
 
   const settingMap = {};
@@ -616,6 +628,8 @@ async function getPalletSummaryData(forceRefresh = false) {
       totalCustomers: customersList.length
     },
     customers: customersList,
+    forkliftDrivers: forkliftRows.map(r => r.name),
+    returnReceivers: receiverRows.map(r => r.name),
     recentTransactions,
     dbMode: db.mode,
     sheetsConfig: {
@@ -689,13 +703,14 @@ async function getCurrentSystemState(forceRefresh = false) {
     };
   }
 
-  // Execute ALL 10 state queries in ONE single HTTP round-trip!
+  // Execute ALL state queries in ONE single HTTP round-trip!
   const [
     baysRaw,
     waitingZ1Raw,
     waitingZ2Raw,
     activeQueues,
     forkliftRows,
+    receiverRows,
     customerRows,
     balanceRows,
     plateMapRows,
@@ -717,6 +732,7 @@ async function getCurrentSystemState(forceRefresh = false) {
     { sql: `SELECT * FROM queues WHERE zone_target = 2 AND status = 'WAITING' ORDER BY id ASC` },
     { sql: `SELECT * FROM queues WHERE status IN ('CALLED', 'LOADING') ORDER BY id ASC` },
     { sql: 'SELECT name FROM forklift_drivers ORDER BY name ASC' },
+    { sql: 'SELECT name FROM return_receivers ORDER BY name ASC' },
     { sql: 'SELECT name FROM customers ORDER BY name ASC' },
     { sql: 'SELECT customer_name, COALESCE(SUM(qty), 0) as balance FROM pallet_transactions GROUP BY customer_name' },
     { sql: 'SELECT plate_norm, customer_name FROM plate_customer_map' },
@@ -767,6 +783,7 @@ async function getCurrentSystemState(forceRefresh = false) {
     waitingZone2,
     activeQueues,
     forkliftDrivers: forkliftRows.map(r => r.name),
+    returnReceivers: receiverRows.map(r => r.name),
     customers: customerRows.map(r => r.name),
     customerBalances,
     plateCustomerMap,
@@ -1082,18 +1099,19 @@ async function handleApi(req, res, parsedUrl) {
 
     // --- BACKUP EXPORT API ---
     if (pathname === '/api/backup/export' && method === 'GET') {
-      const [customers, plate_customer_map, pallet_transactions, forklift_drivers, queues, daily_counter] = await Promise.all([
-        db.all('SELECT * FROM customers ORDER BY id ASC'),
-        db.all('SELECT * FROM plate_customer_map ORDER BY plate_norm ASC'),
-        db.all('SELECT * FROM pallet_transactions ORDER BY id ASC'),
-        db.all('SELECT * FROM forklift_drivers ORDER BY id ASC'),
-        db.all('SELECT * FROM queues ORDER BY id ASC'),
-        db.all('SELECT * FROM daily_counter ORDER BY date_str ASC')
+      const [customers, plate_customer_map, pallet_transactions, forklift_drivers, return_receivers, queues, daily_counter] = await db.queryMany([
+        { sql: 'SELECT * FROM customers ORDER BY id ASC' },
+        { sql: 'SELECT * FROM plate_customer_map ORDER BY plate_norm ASC' },
+        { sql: 'SELECT * FROM pallet_transactions ORDER BY id ASC' },
+        { sql: 'SELECT * FROM forklift_drivers ORDER BY id ASC' },
+        { sql: 'SELECT * FROM return_receivers ORDER BY id ASC' },
+        { sql: 'SELECT * FROM queues ORDER BY id ASC' },
+        { sql: 'SELECT * FROM daily_counter ORDER BY date_str ASC' }
       ]);
 
       const payload = {
         app: 'truck-queue-pallet-system',
-        version: '2.0',
+        version: '2.1',
         exported_at: getNowString(),
         db_mode: db.mode,
         data: {
@@ -1101,6 +1119,7 @@ async function handleApi(req, res, parsedUrl) {
           plate_customer_map,
           pallet_transactions,
           forklift_drivers,
+          return_receivers,
           queues,
           daily_counter
         }
@@ -1578,6 +1597,52 @@ async function handleApi(req, res, parsedUrl) {
       return jsonResponse(200, { success: true });
     }
 
+    // 18. Master Dropdown Lists (Add / Delete: customer, forklift, receiver)
+    if (pathname === '/api/master/add') {
+      const { list_type, name } = data;
+      const cleanName = (name || '').trim();
+      if (!cleanName) return jsonResponse(400, { error: 'กรุณาระบุชื่อที่ต้องการเพิ่ม' });
+
+      if (list_type === 'customer') {
+        await ensureCustomer(cleanName);
+      } else if (list_type === 'forklift') {
+        await db.run('INSERT OR IGNORE INTO forklift_drivers (name) VALUES (?)', [cleanName]);
+      } else if (list_type === 'receiver') {
+        await db.run('INSERT OR IGNORE INTO return_receivers (name) VALUES (?)', [cleanName]);
+      } else {
+        return jsonResponse(400, { error: 'ประเภท list_type ไม่ถูกต้อง' });
+      }
+
+      await broadcastFreshState(true);
+      return jsonResponse(200, { success: true, name: cleanName });
+    }
+
+    if (pathname === '/api/master/delete') {
+      const { list_type, name } = data;
+      const cleanName = (name || '').trim();
+      if (!cleanName) return jsonResponse(400, { error: 'กรุณาระบุชื่อที่ต้องการลบ' });
+
+      if (list_type === 'customer') {
+        const txCheck = await db.get('SELECT COUNT(*) as cnt FROM pallet_transactions WHERE customer_name = ?', [cleanName]);
+        if (txCheck && Number(txCheck.cnt) > 0) {
+          return jsonResponse(400, { error: `ไม่สามารถลบ "${cleanName}" ได้ เนื่องจากมีประวัติพาเลทอยู่ในระบบแล้ว (${txCheck.cnt} รายการ)` });
+        }
+        await db.batch([
+          { sql: 'DELETE FROM customers WHERE name = ?', params: [cleanName] },
+          { sql: 'DELETE FROM plate_customer_map WHERE customer_name = ?', params: [cleanName] }
+        ]);
+      } else if (list_type === 'forklift') {
+        await db.run('DELETE FROM forklift_drivers WHERE name = ?', [cleanName]);
+      } else if (list_type === 'receiver') {
+        await db.run('DELETE FROM return_receivers WHERE name = ?', [cleanName]);
+      } else {
+        return jsonResponse(400, { error: 'ประเภท list_type ไม่ถูกต้อง' });
+      }
+
+      await broadcastFreshState(true);
+      return jsonResponse(200, { success: true });
+    }
+
     // --- BACKUP RESTORE API ---
     if (pathname === '/api/backup/restore') {
       const mode = data.mode === 'replace' ? 'replace' : 'merge';
@@ -1624,6 +1689,17 @@ async function handleApi(req, res, parsedUrl) {
           if (!name) continue;
           statements.push({
             sql: 'INSERT OR IGNORE INTO forklift_drivers (name) VALUES (?)',
+            params: [name]
+          });
+        }
+      }
+
+      if (Array.isArray(d.return_receivers)) {
+        for (const rr of d.return_receivers) {
+          const name = typeof rr === 'string' ? rr : rr.name;
+          if (!name) continue;
+          statements.push({
+            sql: 'INSERT OR IGNORE INTO return_receivers (name) VALUES (?)',
             params: [name]
           });
         }

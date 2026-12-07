@@ -240,7 +240,10 @@
           ⚖️ ปรับยอด / ชำรุด
         </button>
         <button class="btn btn-sm" style="padding: 10px 14px; background: #f1f5f9; color: #334155;" onclick="openCustomerModal()">
-          ➕ เพิ่มลูกค้า/สายส่ง
+          ➕ เพิ่มลูกค้า/จุดส่ง
+        </button>
+        <button class="btn btn-sm" style="padding: 10px 14px; background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1;" onclick="openMasterModal()">
+          ⚙️ จัดการรายชื่อ Dropdown
         </button>
       </div>
 
@@ -339,8 +342,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">ลูกค้า / สายส่ง <span style="color: var(--danger);">*</span></label>
-          <input type="text" id="txCustomer" list="customerDatalist" class="form-input" placeholder="พิมพ์หรือเลือกชื่อสายส่ง" oninput="updateTxModalBalance(true)" required>
+          <label class="form-label">จุดส่ง / ลูกค้าสายส่ง <span style="color: var(--danger);">*</span></label>
+          <select id="txCustomer" class="form-input" style="font-size: 1rem;" onchange="onTxCustomerDropdownChange(this)" required></select>
           <div id="txCurrentBalanceHint" style="font-size: 0.85rem; font-weight: 700; margin-top: 5px; color: #9a3412;"></div>
         </div>
 
@@ -357,8 +360,8 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">ผู้บันทึก / พนักงานโฟล์คลิฟต์</label>
-          <input type="text" id="txRecordedBy" class="form-input" placeholder="เช่น ชื่อเจ้าหน้าที่คลัง หรือป้อมยาม">
+          <label class="form-label" id="txRecordedByLabel">👤 ชื่อคนรับคืน / ผู้บันทึก</label>
+          <select id="txRecordedBy" class="form-input" style="font-size: 1rem;" onchange="onTxReceiverDropdownChange(this)"></select>
         </div>
 
         <div class="form-group">
@@ -516,6 +519,26 @@
     </div>
   </div>
 
+  <!-- Modal 5: Master Dropdown Manager -->
+  <div id="masterModal" class="modal-overlay">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="font-size: 1.2rem; font-weight: 800;">⚙️ จัดการรายชื่อ Dropdown</h3>
+        <button onclick="closeMasterModal()" style="border:none; background:none; font-size: 1.6rem; cursor:pointer; color:#64748b;">&times;</button>
+      </div>
+      <div style="display: flex; gap: 6px; margin-bottom: 14px;">
+        <button id="mTab_customer" class="btn btn-sm" style="flex:1; background: var(--primary); color:#fff;" onclick="switchMasterTab('customer')">🏢 จุดส่ง</button>
+        <button id="mTab_forklift" class="btn btn-sm" style="flex:1; background: #f1f5f9; color:#475569;" onclick="switchMasterTab('forklift')">🚜 คนขับโฟล์คลิฟต์</button>
+        <button id="mTab_receiver" class="btn btn-sm" style="flex:1; background: #f1f5f9; color:#475569;" onclick="switchMasterTab('receiver')">👤 คนรับคืน</button>
+      </div>
+      <form onsubmit="addMasterItem(event)" style="display: flex; gap: 8px; margin-bottom: 14px;">
+        <input type="text" id="masterNewInput" class="form-input" style="font-size: 0.95rem; padding: 9px 12px;" placeholder="พิมพ์ชื่อใหม่ที่ต้องการเพิ่ม..." required>
+        <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap; padding: 9px 16px;">➕ เพิ่ม</button>
+      </form>
+      <div id="masterListContainer" style="max-height: 340px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px;"></div>
+    </div>
+  </div>
+
   <datalist id="customerDatalist"></datalist>
   <datalist id="plateDatalist"></datalist>
 
@@ -591,6 +614,10 @@
       document.getElementById('customerDatalist').innerHTML = summaryData.customers
         .map(c => `<option value="${escHtml(c.name)}">`)
         .join('');
+
+      if (document.getElementById('masterModal').style.display === 'flex') {
+        renderMasterList();
+      }
 
       renderCurrentTab();
     }
@@ -719,6 +746,74 @@
       }
     }
 
+    function buildDropdownOptions(items, selectedVal, placeholder, addNewLabel) {
+      const list = Array.isArray(items) ? [...items] : [];
+      const cleanSel = (selectedVal || '').trim();
+      if (cleanSel && !list.includes(cleanSel)) {
+        list.unshift(cleanSel);
+      }
+      let html = `<option value="">${escHtml(placeholder)}</option>`;
+      html += list.map(v => `<option value="${escHtml(v)}" ${v === cleanSel ? 'selected' : ''}>${escHtml(v)}</option>`).join('');
+      if (addNewLabel) {
+        html += `<option value="__ADD_NEW__">${escHtml(addNewLabel)}</option>`;
+      }
+      return html;
+    }
+
+    function getAllReceiverNames() {
+      if (!summaryData) return [];
+      const set = new Set([
+        ...(summaryData.returnReceivers || []),
+        ...(summaryData.forkliftDrivers || [])
+      ]);
+      return Array.from(set).sort();
+    }
+
+    async function handleDropdownAddNew(selectEl, listType, afterCallback) {
+      if (selectEl.value === '__ADD_NEW__') {
+        const label = listType === 'customer' ? 'จุดส่ง / ลูกค้าสายส่ง' : 'ชื่อคนรับคืนพาเลท';
+        const newName = prompt(`เพิ่ม${label}ใหม่:`);
+        if (!newName || !newName.trim()) {
+          selectEl.value = '';
+          if (afterCallback) afterCallback();
+          return;
+        }
+        const clean = newName.trim();
+        try {
+          const res = await fetch('/api/master/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ list_type: listType, name: clean })
+          });
+          if (res.ok) {
+            if (listType === 'customer' && summaryData && !summaryData.customers.some(c => c.name === clean)) {
+              summaryData.customers.push({ name: clean, balance: 0, total_out: 0, total_return: 0, plates: [] });
+            } else if (listType === 'receiver' && summaryData) {
+              if (!summaryData.returnReceivers) summaryData.returnReceivers = [];
+              if (!summaryData.returnReceivers.includes(clean)) summaryData.returnReceivers.push(clean);
+            }
+            const opt = document.createElement('option');
+            opt.value = clean;
+            opt.text = clean;
+            selectEl.insertBefore(opt, selectEl.lastElementChild);
+            selectEl.value = clean;
+          }
+        } catch (e) {
+          alert('เพิ่มรายชื่อไม่สำเร็จ');
+          selectEl.value = '';
+        }
+      }
+      if (afterCallback) afterCallback();
+    }
+
+    async function onTxCustomerDropdownChange(selectEl) {
+      await handleDropdownAddNew(selectEl, 'customer', () => updateTxModalBalance(true));
+    }
+
+    async function onTxReceiverDropdownChange(selectEl) {
+      await handleDropdownAddNew(selectEl, 'receiver');
+    }
+
     function getThailandTodayStr() {
       const now = new Date(Date.now() + 7 * 60 * 60 * 1000);
       return now.toISOString().split('T')[0];
@@ -784,13 +879,27 @@
     function openTxModal(type, presetCustomer = '') {
       document.getElementById('txType').value = type;
       document.getElementById('txDate').value = getThailandTodayStr();
-      document.getElementById('txCustomer').value = presetCustomer || '';
+      const customerNames = (summaryData?.customers || []).map(c => c.name);
+      document.getElementById('txCustomer').innerHTML = buildDropdownOptions(
+        customerNames,
+        presetCustomer || '',
+        '-- เลือกจุดส่ง / ลูกค้าสายส่ง --',
+        '➕ เพิ่มจุดส่งใหม่...'
+      );
+      const prevReceiver = document.getElementById('txRecordedBy').value || '';
+      document.getElementById('txRecordedBy').innerHTML = buildDropdownOptions(
+        getAllReceiverNames(),
+        prevReceiver,
+        '-- เลือกชื่อคนรับคืน / ผู้บันทึก --',
+        '➕ เพิ่มชื่อคนรับคืนใหม่...'
+      );
       document.getElementById('txPlate').value = '';
       document.getElementById('txQty').value = '';
       document.getElementById('txNote').value = '';
 
       const titleEl = document.getElementById('txModalTitle');
       const dateLabel = document.getElementById('txDateLabel');
+      const recLabel = document.getElementById('txRecordedByLabel');
       const qtyLabel = document.getElementById('txQtyLabel');
       const qtyHint = document.getElementById('txQtyHint');
       const qtyInput = document.getElementById('txQty');
@@ -799,6 +908,7 @@
       if (type === 'RETURN') {
         titleEl.innerText = '📥 รับคืนพาเลทไม้เช่า';
         dateLabel.innerHTML = '📅 วันที่นำพาเลทมาคืน <span style="color:var(--danger);">*</span>';
+        recLabel.innerText = '👤 ชื่อคนรับคืนพาเลท';
         qtyLabel.innerHTML = 'จำนวนพาเลทที่นำมาคืน (ตัว) <span style="color:var(--danger);">*</span>';
         qtyInput.min = '1';
         qtyHint.innerText = 'ระบบจะนำไปหักลบจากยอดค้างของลูกค้าสายส่งนี้ทันที';
@@ -808,6 +918,7 @@
       } else if (type === 'OUT') {
         titleEl.innerText = '📤 บันทึกจ่ายพาเลทไม้เช่าออก';
         dateLabel.innerHTML = '📅 วันที่รับพาเลทออก <span style="color:var(--danger);">*</span>';
+        recLabel.innerText = '👤 ผู้จ่ายพาเลท / ผู้บันทึก';
         qtyLabel.innerHTML = 'จำนวนพาเลทที่รับออกไป (ตัว) <span style="color:var(--danger);">*</span>';
         qtyInput.min = '1';
         qtyHint.innerText = 'ระบบจะบวกเพิ่มเข้ายอดค้างของลูกค้าสายส่งนี้ทันที';
@@ -817,6 +928,7 @@
       } else {
         titleEl.innerText = '⚖️ ปรับยอดพาเลท (ชำรุด / ยกยอด / ชดเชย)';
         dateLabel.innerHTML = '📅 วันที่ปรับยอด <span style="color:var(--danger);">*</span>';
+        recLabel.innerText = '👤 ผู้ปรับยอด / ผู้บันทึก';
         qtyLabel.innerHTML = 'จำนวนปรับยอด (+ เพิ่มยอดค้าง / - ลดยอดค้าง) <span style="color:var(--danger);">*</span>';
         qtyInput.removeAttribute('min');
         qtyHint.innerText = 'ใส่เลขติดลบ เช่น -2 เมื่อลูกค้าจ่ายชดเชยพาเลทชำรุดแล้ว หรือใส่ +10 เพื่อยกยอดค้างเดิมเข้าระบบ';
@@ -1107,6 +1219,93 @@
         fb.innerText = '❌ เกิดข้อผิดพลาดในการเชื่อมต่อ';
       } finally {
         btn.disabled = false;
+      }
+    }
+
+    // --- Master Dropdown Manager ---
+    let activeMasterTab = 'customer';
+
+    function openMasterModal() {
+      document.getElementById('masterModal').style.display = 'flex';
+      switchMasterTab(activeMasterTab);
+    }
+
+    function closeMasterModal() {
+      document.getElementById('masterModal').style.display = 'none';
+    }
+
+    function switchMasterTab(tab) {
+      activeMasterTab = tab;
+      ['customer', 'forklift', 'receiver'].forEach(t => {
+        const btn = document.getElementById(`mTab_${t}`);
+        btn.style.background = t === tab ? 'var(--primary)' : '#f1f5f9';
+        btn.style.color = t === tab ? '#ffffff' : '#475569';
+      });
+      const phMap = {
+        customer: 'พิมพ์ชื่อจุดส่ง / สายส่งใหม่ เช่น แมคโครแม่สอด...',
+        forklift: 'พิมพ์ชื่อคนขับโฟล์คลิฟต์ใหม่...',
+        receiver: 'พิมพ์ชื่อคนรับคืนพาเลทใหม่...'
+      };
+      document.getElementById('masterNewInput').placeholder = phMap[tab];
+      renderMasterList();
+    }
+
+    function renderMasterList() {
+      const box = document.getElementById('masterListContainer');
+      if (!summaryData) return;
+      const list = activeMasterTab === 'customer'
+        ? (summaryData.customers || []).map(c => c.name)
+        : (activeMasterTab === 'forklift' ? (summaryData.forkliftDrivers || []) : (summaryData.returnReceivers || []));
+
+      if (list.length === 0) {
+        box.innerHTML = '<div style="padding: 24px; text-align:center; color:#94a3b8; font-size:0.9rem;">ยังไม่มีรายชื่อ — พิมพ์เพิ่มด้านบนได้เลยครับ</div>';
+        return;
+      }
+
+      box.innerHTML = list.map(name => {
+        const enc = encodeURIComponent(name);
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding: 10px 14px; border-bottom: 1px solid #f1f5f9;">
+            <span style="font-weight: 700; color: #1e293b;">${escHtml(name)}</span>
+            <button class="btn btn-danger-outline btn-sm" style="padding: 3px 9px; font-size: 0.78rem;" onclick="deleteMasterItem(decodeURIComponent('${enc}'))">ลบ</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function addMasterItem(e) {
+      e.preventDefault();
+      const input = document.getElementById('masterNewInput');
+      const name = input.value.trim();
+      if (!name) return;
+      try {
+        const res = await fetch('/api/master/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ list_type: activeMasterTab, name })
+        });
+        const d = await res.json();
+        if (!res.ok) { alert(d.error || 'เพิ่มไม่สำเร็จ'); return; }
+        input.value = '';
+        await loadSummary();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+      }
+    }
+
+    async function deleteMasterItem(name) {
+      if (!confirm(`ยืนยันลบ "${name}" ออกจากรายการ Dropdown?`)) return;
+      try {
+        const res = await fetch('/api/master/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ list_type: activeMasterTab, name })
+        });
+        const d = await res.json();
+        if (!res.ok) { alert(d.error || 'ลบไม่สำเร็จ'); return; }
+        await loadSummary();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาด');
       }
     }
 
